@@ -32,7 +32,9 @@ async function token(env, scope = 'https://www.googleapis.com/auth/spreadsheets'
       exp: now + 3000,
     }),
   );
-  const pem = env.GOOGLE_SA_KEY.replace(/\\n/g, '\n')
+  let rawKey = String(env.GOOGLE_SA_KEY || '').trim();
+  if (rawKey.startsWith('{')) rawKey = JSON.parse(rawKey).private_key; // the whole downloaded JSON file is fine too
+  const pem = rawKey.replace(/\\n/g, '\n')
     .replace(/-----[^-]+-----/g, '')
     .replace(/\s+/g, '');
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
@@ -54,7 +56,7 @@ async function token(env, scope = 'https://www.googleapis.com/auth/spreadsheets'
       sig,
   });
   const j = await r.json();
-  if (!j.access_token) throw new Error('Google sign-in failed');
+  if (!j.access_token) throw new Error('Google sign-in failed' + (j.error_description ? ' (' + j.error_description + ')' : ''));
   return j.access_token;
 }
 
@@ -89,6 +91,104 @@ async function append(tok, env, rows, TAB = 'Coordinator Updates', HEAD = HEAD_U
   if (!r.ok) throw new Error('Sheet write failed (' + r.status + ')');
 }
 
+
+// ---- New tasks also go into the Tracker tab (the team's main list), in the same layout Kala uses.
+// Rules: only ever adds rows below the last task, never writes over a cell that has text, skips a task that is already there,
+// and copies the row-above formulas (WhatsApp no, days remaining) so the new row behaves like the others.
+const norm = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+const colLetter = (i) => {
+  let s = '';
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+};
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+async function trackerAdd(env, tok, items, email) {
+  const TAB = 'Tracker',
+    base = `https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}`,
+    h = { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
+  const get = async (range, q = '') => {
+    const r = await fetch(`${base}/values/${encodeURIComponent(range)}?${q}`, { headers: h });
+    if (!r.ok) throw new Error('Tracker read failed (' + r.status + ')');
+    return (await r.json()).values || [];
+  };
+  const grid = await get(`'${TAB}'!A1:Z`);
+  const head = (grid[0] || []).map(norm);
+  const need = ['area', 'action item', 'date of meeting / action item', 'planned month', 'owner', 'planned end date', 'status', 'remarks'];
+  const c = {};
+  for (const k of need) {
+    c[k] = head.indexOf(k);
+    if (c[k] < 0) throw new Error('The Tracker tab has no "' + k + '" heading in row 1');
+  }
+  const fcols = ['whatsapp no', 'days remaining (count)', 'days remaining'].map((k) => head.indexOf(k)).filter((i) => i >= 0);
+  const have = new Set(grid.slice(1).map((r) => norm(r[c['action item']])).filter(Boolean));
+  let last = 1;
+  grid.forEach((r, i) => {
+    if (i > 0 && norm(r[c['action item']])) last = i + 1;
+  });
+  const hand = ['area', 'action item', 'date of meeting / action item', 'planned month', 'owner', 'planned end date', 'remarks'].map((k) => c[k]);
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const used = [],
+    cells = [];
+  let row = last;
+  for (const it of items) {
+    const task = clean(it.task, 300);
+    if (!task || have.has(norm(task))) continue;
+    row++;
+    while (row <= grid.length && hand.some((i) => norm((grid[row - 1] || [])[i]))) row++;
+    have.add(norm(task));
+    used.push(row);
+    const due = okDate(it.end || '') && it.end ? it.end : '',
+      month = MONTHS[Number((due || today).slice(5, 7)) - 1],
+      put = (k, v) => v !== '' && cells.push({ range: `'${TAB}'!${colLetter(c[k])}${row}`, values: [[v]] });
+    put('area', clean(it.area, 120));
+    put('action item', task);
+    put('date of meeting / action item', today);
+    put('planned month', month);
+    put('owner', clean(it.owner, 120));
+    put('planned end date', due);
+    put('status', it.status === 'Done' ? 'Done' : 'Pending');
+    put('remarks', ('Added on the tracker site by ' + email + (it.notes ? ' - ' + clean(it.notes, 400) : '')).slice(0, 500));
+  }
+  if (!used.length) return [];
+  const meta = await (await fetch(`${base}?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))`, { headers: h })).json();
+  const prop = ((meta.sheets || []).map((x) => x.properties).find((x) => x.title === TAB)) || {};
+  const requests = [];
+  const maxRow = used[used.length - 1];
+  if (prop.gridProperties && maxRow > prop.gridProperties.rowCount)
+    requests.push({ appendDimension: { sheetId: prop.sheetId, dimension: 'ROWS', length: maxRow - prop.gridProperties.rowCount + 50 } });
+  if (fcols.length) {
+    const lo = Math.min(last, used[0] - 1),
+      f = await get(`'${TAB}'!A${lo}:Z${maxRow}`, 'valueRenderOption=FORMULA');
+    const isF = (r, ci) => String(((f[r - lo] || [])[ci]) ?? '').startsWith('=');
+    for (const ci of fcols) {
+      let src = 0;
+      for (let r = lo; r <= maxRow; r++) {
+        if (isF(r, ci)) src = r;
+        else if (src && used.includes(r))
+          requests.push({
+            copyPaste: {
+              source: { sheetId: prop.sheetId, startRowIndex: src - 1, endRowIndex: src, startColumnIndex: ci, endColumnIndex: ci + 1 },
+              destination: { sheetId: prop.sheetId, startRowIndex: r - 1, endRowIndex: r, startColumnIndex: ci, endColumnIndex: ci + 1 },
+              pasteType: 'PASTE_FORMULA',
+              pasteOrientation: 'NORMAL',
+            },
+          });
+      }
+    }
+  }
+  if (requests.length) {
+    const r = await fetch(`${base}:batchUpdate`, { method: 'POST', headers: h, body: JSON.stringify({ requests }) });
+    if (!r.ok) throw new Error('Tracker layout step failed (' + r.status + ')');
+  }
+  const w = await fetch(`${base}/values:batchUpdate`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: cells }),
+  });
+  if (!w.ok) throw new Error('Tracker write failed (' + w.status + ')');
+  return used;
+}
+
 async function onRequestPost({ request, env }) {
   const J = (o, s = 200) =>
     new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
@@ -107,7 +207,8 @@ async function onRequestPost({ request, env }) {
   if (!ch.length) return J({ error: 'Nothing to save' }, 400);
   const name = clean(b.name, 60),
     ts = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' });
-  const rows = [];
+  const rows = [],
+    adds = [];
   for (const c of ch) {
     const area = clean(c.area, 120),
       task = clean(c.task, 300),
@@ -116,14 +217,27 @@ async function onRequestPost({ request, env }) {
       e = clean(c.end, 10);
     if (!area || !task || !okDate(s) || !okDate(e) || (!st && !s && !e)) continue;
     rows.push([ts, email, name, area, task, st, s, e, '']);
+    if (c.isNew === true) adds.push({ area, task, status: st, start: s, end: e, owner: c.owner, notes: c.notes });
   }
   if (!rows.length) return J({ error: 'No valid changes' }, 400);
+  let tok;
   try {
-    await append(await token(env), env, rows);
+    tok = await token(env);
+    await append(tok, env, rows);
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
-  return J({ saved: rows.length });
+  // A brand-new task is also added to the Tracker tab. The review row above is already saved either way.
+  let tracker = 0,
+    trackerError = '';
+  if (adds.length) {
+    try {
+      tracker = (await trackerAdd(env, tok, adds, email)).length;
+    } catch (x) {
+      trackerError = String(x.message || x);
+    }
+  }
+  return J({ saved: rows.length, tracker, ...(trackerError ? { trackerError } : {}) });
 }
 
 const HEAD_ESC = [
@@ -608,6 +722,28 @@ export default {
     if (u.pathname === '/api/me') {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
       return onMe({ request, env });
+    }
+    if (u.pathname === '/api/check') {
+      const J = (o) => new Response(JSON.stringify(o, null, 2), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+      if (!request.headers.get('Cf-Access-Authenticated-User-Email')) return J({ error: 'Sign-in required' });
+      const out = {
+        settings: { SHEET_ID: !!env.SHEET_ID, ANALYSIS_SHEET_ID: !!env.ANALYSIS_SHEET_ID, GOOGLE_SA_EMAIL: !!env.GOOGLE_SA_EMAIL, GOOGLE_SA_KEY: !!env.GOOGLE_SA_KEY },
+        steps: [],
+      };
+      const step = (name, ok, note = '') => out.steps.push({ step: name, ok, note });
+      try {
+        const tok = await token(env);
+        step('Google sign-in with the service account', true);
+        for (const [label, id] of [['Execution Sheet (writes)', env.SHEET_ID], ['Analysis sheet (live numbers)', env.ANALYSIS_SHEET_ID]]) {
+          if (!id) { step(label, false, 'not set'); continue; }
+          const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties.title`, { headers: { Authorization: 'Bearer ' + tok } });
+          const j = await r.json().catch(() => ({}));
+          step(label, r.ok, r.ok ? (j.sheets || []).length + ' tabs readable' : 'Google said ' + r.status + (j.error ? ': ' + j.error.message : ''));
+        }
+      } catch (x) {
+        step('Google sign-in with the service account', false, String(x.message || x));
+      }
+      return J(out);
     }
     if (u.pathname === '/api/status')
       return Response.json(

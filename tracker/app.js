@@ -13,7 +13,16 @@ const btn = (a, label, icon = '', v = '', cls = 'btn') =>
   `<button type="button" ${act(a, v)} class="${cls}">${icon ? ic(icon, 17) : ''}${esc(label)}</button>`;
 function syncPost(path, body) {
   if (!/^https:/.test(location.protocol) || /localhost|127\.0\.0\.1/.test(location.hostname)) return;
-  fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: db.name || 'MSR team', ...body }) }).catch(() => {});
+  fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: db.name || 'MSR team', ...body }) })
+    .then(async (r) => {
+      let j = {};
+      try { j = await r.json(); } catch (e) {}
+      if (typeof toast !== 'function') return;
+      if (!r.ok) toast('Not saved to the sheet: ' + (j.error || 'error ' + r.status));
+      else if (j.trackerError) toast('Saved for review, but not added to the Tracker tab: ' + j.trackerError);
+      else if (j.tracker) toast('Added to the Tracker tab');
+    })
+    .catch(() => { if (typeof toast === 'function') toast('Not saved to the sheet: no connection'); });
 }
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
@@ -616,7 +625,7 @@ function editor(id = '', day = '', area = '') {
     t.source === 'Planner' ? btn('del', 'Delete', 'Trash2', id, 'btn danger push') : '',
   );
 }
-function change(id, values, msg) {
+function change(id, values, msg, extra) {
   const old = db.edits[id],
     q = db.queue[id],
     t = byId.get(id) || db.added.find((x) => x.id === id);
@@ -629,7 +638,7 @@ function change(id, values, msg) {
     end: values.due ?? t.due,
   };
   S.drafts = {};
-  syncPost('update', { changes: [db.queue[id]] });
+  syncPost('update', { changes: [{ ...db.queue[id], ...(extra || {}) }] });
   save(msg, () => {
     if (old) db.edits[id] = old;
     else delete db.edits[id];
@@ -647,7 +656,7 @@ function taskSubmit({ id, ...v }) {
   else {
     const id = 'new-' + uid();
     db.added.push({ ...v, source: 'Planner', id });
-    change(id, {}, 'Task created');
+    change(id, {}, 'Task created', { isNew: true, owner: v.o || '', notes: v.notes || '' });
     undoFn = () => removeTask(id);
     if (page === 'tasks') {
       S.f = { ...blank(), sort: 'Newest', when: 'all' };
