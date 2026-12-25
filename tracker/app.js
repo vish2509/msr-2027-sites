@@ -178,6 +178,7 @@ const views = {
   reminders: ['Daily reminders', 'MessageCircle'],
   escalations: ['Escalations', 'TriangleAlert'],
   meetings: ['Meetings', 'Video'],
+  permissions: ['Permissions', 'Landmark'],
   settings: ['Settings', 'Settings'],
 };
 const blank = () => ({
@@ -311,7 +312,7 @@ function side() {
   $('sidebar').innerHTML =
     `<button class="logo" ${act('go', 'overview')} aria-label="Kala Bot overview"><img src="assets/kala.svg" alt=""><span>Kala Bot</span></button>
  <nav><div class="navlabel">Workspace</div>${Object.keys(views).slice(0, 8).map(nav).join('')}
- <div class="navlabel">Coordination</div>${Object.keys(views).slice(8, 11).map(nav).join('')}</nav>
+ <div class="navlabel">Coordination</div>${Object.keys(views).slice(8, 12).map(nav).join('')}</nav>
  <div class="sidebarFoot"><button ${act('ask')} class="ask" title="Ask Kala"><span class="shine">${ic('Sparkles', 19)}</span><span>Ask Kala</span>${ic('ArrowUpRight', 16)}</button>
  <nav>${nav('settings')}</nav>
  <button class="profile" ${act('profile')} title="Workspace profile"><div class="avatar">${esc(initials(db.name || 'MSR Team'))}</div><span><strong>${esc(db.name || 'MSR Team')}</strong><small>${esc(db.area || 'Execution team')}</small></span>${ic('ChevronDown', 16)}</button></div>`;
@@ -340,6 +341,7 @@ function render() {
     reminders,
     escalations,
     meetings,
+    permissions,
     settings,
   };
   $('main').innerHTML =
@@ -1129,6 +1131,91 @@ function requestForm(type, id) {
   );
 }
 const sendState = (e) => (e.submitted ? 'Submitted' : 'Local draft');
+
+// Government permissions: read from and saved to the "Permissions" tab of the Execution Sheet (every save adds a row; nothing is overwritten).
+let perms = null,
+  permsErr = '';
+const PERM_STATUS = ['Not started', 'Preparing papers', 'Applied', 'Follow-up needed', 'Received', 'Not needed'];
+async function loadPerms() {
+  try {
+    const r = await fetch('/api/permissions', { cache: 'no-store' }),
+      j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+    perms = j.rows || [];
+    permsErr = '';
+  } catch (e) {
+    permsErr = String(e.message || e);
+  }
+  if (ready) render();
+}
+function permFlag(p) {
+  if (p.status === 'Received') return ['Received', 'green'];
+  if (p.status === 'Not needed') return ['Not needed', ''];
+  const need = p.need_by ? delta(p.need_by) : null,
+    app = p.apply_by ? delta(p.apply_by) : null,
+    open = p.status === 'Not started' || p.status === 'Preparing papers';
+  if (need !== null && need < 0) return ['Overdue by ' + -need + ' days', 'red'];
+  if (open && app !== null && app < 0) return ['Should have applied ' + -app + ' days ago', 'red'];
+  if (need !== null && need <= 14) return ['Needed in ' + need + ' days', 'amber'];
+  if (open && app !== null && app <= 7) return ['Apply in ' + app + ' days', 'amber'];
+  return ['On track', 'purple'];
+}
+function permissions() {
+  const rows = (perms || []).slice().sort((a, b) => Number(['Received', 'Not needed'].includes(a.status)) - Number(['Received', 'Not needed'].includes(b.status)) || (a.need_by || '9999').localeCompare(b.need_by || '9999'));
+  const got = rows.filter((p) => p.status === 'Received').length,
+    attn = rows.filter((p) => permFlag(p)[1] === 'red').length;
+  return (
+    heading(
+      'Government permissions',
+      perms ? `${got} of ${rows.length} received · ${attn} need attention · ${delta(D.event)} days to Mahashivaratri` : 'Department, owner and dates for each permission',
+      server ? btn('permEdit', 'Add permission', 'Plus', '', 'btn primary') : '',
+    ) +
+    `<section class="panel">${
+      !server
+        ? empty('Available on the live site', 'Open the team site and sign in to see and update permissions.', 'Landmark')
+        : permsErr
+          ? empty('Could not load permissions', permsErr, 'TriangleAlert')
+          : !perms
+            ? empty('Loading permissions', '', 'Clock')
+            : `<p class="note"><small>The first dates and owners are suggestions from the area list and the 2025 contacts. Please confirm them and edit here. Every save adds a row in the Permissions tab of the Execution Sheet.</small></p>` +
+              rows
+                .map((p) => {
+                  const [label, col] = permFlag(p);
+                  return `<button class="record" ${act('permEdit', p.id)}><span class="tile ${col || 'purple'}">${ic(p.status === 'Received' ? 'Check' : 'Landmark')}</span>
+ <div><h3>${esc(p.dept)}${p.what ? ' · ' + esc(p.what) : ''}</h3><small>Owner: ${esc(p.owner || 'not set')} · Apply by ${p.apply_by ? full(p.apply_by) : '-'} · Needed by ${p.need_by ? full(p.need_by) : '-'}</small><div class="row wrap">${tag(p.status, 'purple')}${tag(label, col)}${p.area ? tag(p.area) : ''}</div></div>${ic('ChevronRight')}</button>`;
+                })
+                .join('') || empty('No permissions yet')
+    }</section>`
+  );
+}
+function permForm(id) {
+  const p = (perms || []).find((x) => x.id === id) || { id: '', dept: '', what: '', area: '', owner: '', apply_by: '', need_by: '', status: 'Not started', applied_on: '', received_on: '', notes: '' };
+  form(
+    id ? 'Edit permission' : 'Add permission',
+    'permform',
+    `<input type="hidden" name="id" value="${esc(p.id)}">
+ ${field('dept', 'Department', p.dept, 'text', 'required maxlength="120"')}${field('what', 'Permission needed', p.what, 'text', 'maxlength="300"')}
+ <div class="fields">${field('area', 'Area', p.area, 'text', 'maxlength="120"')}${field('owner', 'Owner (who follows up)', p.owner, 'text', 'maxlength="300"')}</div>
+ <div class="fields">${field('apply_by', 'Apply by', p.apply_by, 'date')}${field('need_by', 'Needed by', p.need_by, 'date')}</div>
+ ${choose('status', 'Status', PERM_STATUS, p.status)}
+ <div class="fields">${field('applied_on', 'Applied on', p.applied_on, 'date')}${field('received_on', 'Received on', p.received_on, 'date')}</div>
+ ${ta('notes', 'Notes', p.notes, 'maxlength="1000" rows="3"')}`,
+    'Save',
+    'Adds a row in the Permissions tab of the Execution Sheet. Earlier rows stay as history.',
+  );
+}
+async function permSave(v) {
+  try {
+    const r = await fetch('/api/permission', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: db.name || 'MSR team', ...v }) }),
+      j = await r.json().catch(() => ({}));
+    if (!r.ok) return ($('formError').textContent = j.error || 'Not saved (error ' + r.status + ')');
+    close();
+    toast('Permission saved to the sheet');
+    loadPerms();
+  } catch (e) {
+    $('formError').textContent = 'Not saved: no connection';
+  }
+}
 function escalations() {
   const rows = risks.filter((e) => !!db.resolved[e.id] === (S.risk === 'resolved')).reverse();
   return (
@@ -1704,6 +1791,7 @@ const actions = {
   risk: (id) => requestDetails(risks.find((e) => e.id === id)),
   request: (id) => requestDetails(db.requests.find((e) => e.id === id)),
   escalate: (id) => requestForm('escalate', id),
+  permEdit: (id) => permForm(id),
   meeting: (id) => requestForm('meeting', id),
   resolve: (id) => {
     db.resolved[id] = !db.resolved[id];
@@ -1875,6 +1963,7 @@ document.addEventListener('submit', (e) => {
     close();
     save('Profile saved');
   }
+  if (f.getAttribute('id') === 'permform') permSave(v);
   if (f.getAttribute('id') === 'kala') ask(v.ask);
   if (f.getAttribute('id') === 'requestform') {
     if (!v.name || !v.area || !(v.type === 'meeting' ? v.topic && v.why : v.title && v.details))
@@ -1950,6 +2039,7 @@ async function start() {
       }
     }
     server = status?.configured === true;
+    if (server) loadPerms();
     preview = status?.preview === true;
   }
   compute();

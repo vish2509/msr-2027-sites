@@ -401,6 +401,67 @@ async function onEscStatus({ request, env }) {
   }
   return J({ saved: rows.length });
 }
+
+// ---- Government permissions. One tab, "Permissions", used as a history log: every save adds a row and the newest row for an ID wins.
+// Nothing already in the sheet is ever changed. The first visit adds the starting list (suggested dates and owners, to be confirmed).
+const HEAD_PERM = ['Updated (IST)', 'Updated by (email)', 'ID', 'Department', 'Permission', 'Area', 'Owner', 'Apply by', 'Needed by', 'Status', 'Applied on', 'Received on', 'Notes'];
+const PERM_STATUS = ['Not started', 'Preparing papers', 'Applied', 'Follow-up needed', 'Received', 'Not needed'];
+const PERM_SEED = [
+  ['p1', 'Collector Office', 'Coordination meeting / event permission', 'Venue overall', 'Sw Tapomula / Sw Sitamshu', '2027-01-04', '2027-01-15'],
+  ['p2', 'Police', 'Event, crowd and security permission', 'Traffic, parking, security', 'Sw Kaalya / Sw Citrantaga / Sw Prapana', '2027-01-11', '2027-02-10'],
+  ['p3', 'Road / Highway', 'Road use, diversions and signage', 'Traffic, parking, security', 'Sw Kaalya / Sw Citrantaga / Sw Prapana', '2027-01-11', '2027-02-10'],
+  ['p4', 'Fire Service', 'Fire safety clearance (NOC)', 'Traffic, parking, security', 'Sw Kaalya / Sw Citrantaga / Sw Prapana', '2027-01-18', '2027-02-15'],
+  ['p5', 'Electrical lines', 'Power line clearance / temporary connection', 'Electrical', 'Sw Dridapada / Sw Vajaadunda', '2027-01-04', '2027-02-01'],
+  ['p6', 'Forest Department', 'Forest land / access permission', 'Venue overall', 'Sw Tapomula / Sw Sitamshu', '2027-01-04', '2027-02-01'],
+  ['p7', 'PWD', 'Dais setup permission', 'Venue overall', 'Sw Tapomula / Sw Sitamshu', '2027-01-18', '2027-02-15'],
+  ['p8', 'TWAD Board', 'Water supply / plumbing permission', 'Plumbing', 'Sw Jwalesh', '2027-01-18', '2027-02-15'],
+  ['p9', 'Food Safety', 'Food safety licence for food stalls and annadanam', 'Food safety', 'Sw Akampita / Sw Devabahu', '2027-01-25', '2027-02-22'],
+  ['p10', 'STP', 'Sewage treatment plant clearance', 'STP', 'Sw Marutha / Sw Marula', '2027-01-18', '2027-02-15'],
+];
+const permObj = (r) => ({ id: r[2] || '', dept: r[3] || '', what: r[4] || '', area: r[5] || '', owner: r[6] || '', apply_by: r[7] || '', need_by: r[8] || '', status: PERM_STATUS.includes(r[9]) ? r[9] : 'Not started', applied_on: r[10] || '', received_on: r[11] || '', notes: r[12] || '', by: r[1] || '', at: r[0] || '' });
+async function onPermissions({ request, env }) {
+  const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  const email = request.headers.get('Cf-Access-Authenticated-User-Email');
+  if (!email) return J({ error: 'Sign-in required' }, 401);
+  if (!env.SHEET_ID || !env.GOOGLE_SA_EMAIL || !env.GOOGLE_SA_KEY) return J({ error: 'Server not configured' }, 500);
+  if (coordAreas(env, email)) return J({ error: 'Not available for this sign-in' }, 403);
+  try {
+    const tok = await token(env);
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values/${encodeURIComponent("'Permissions'!A:M")}`, { headers: { Authorization: 'Bearer ' + tok } });
+    let vals = r.ok ? (await r.json()).values || [] : [];
+    if (!r.ok && r.status !== 400) throw new Error('Permissions read failed (' + r.status + ')');
+    if (vals.length < 2) {
+      const ts = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' });
+      const rows = PERM_SEED.map(([id, d, w, a, o, ap, nb]) => [ts, 'Starting list (suggested - please confirm)', id, d, w, a, o, ap, nb, 'Not started', '', '', '']);
+      await append(tok, env, rows, 'Permissions', HEAD_PERM);
+      vals = [HEAD_PERM, ...rows];
+    }
+    const by = new Map();
+    for (const row of vals.slice(1)) if (row[2]) by.set(row[2], permObj(row));
+    return J({ rows: [...by.values()] });
+  } catch (x) {
+    return J({ error: String(x.message || x) }, 502);
+  }
+}
+async function onPermission({ request, env }) {
+  const g = await guard(request, env);
+  if (g.err) return g.err;
+  const { J, email, b, ts } = g;
+  if (g.areas) return J({ error: 'Not available for this sign-in' }, 403);
+  const id = /^p[a-z0-9]{1,12}$/.test(String(b.id || '')) ? b.id : 'p' + Date.now().toString(36),
+    dept = clean(b.dept, 120),
+    what = clean(b.what, 300),
+    st = PERM_STATUS.includes(b.status) ? b.status : 'Not started',
+    d = ['apply_by', 'need_by', 'applied_on', 'received_on'].map((k) => clean(b[k], 10));
+  if (!dept) return J({ error: 'Department is needed' }, 400);
+  if (!d.every(okDate)) return J({ error: 'Check the dates' }, 400);
+  try {
+    await append(await token(env), env, [[ts, email, id, dept, what, clean(b.area, 120), clean(b.owner, 300), d[0], d[1], st, d[2], d[3], clean(b.notes, 1000)]], 'Permissions', HEAD_PERM);
+  } catch (x) {
+    return J({ error: String(x.message || x) }, 502);
+  }
+  return J({ saved: 1, id });
+}
 async function onMeeting({ request, env }) {
   const g = await guard(request, env);
   if (g.err) return g.err;
@@ -760,6 +821,11 @@ export default {
     if (u.pathname === '/api/update') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return onRequestPost({ request, env });
+    }
+    if (u.pathname === '/api/permissions' && request.method === 'GET') return onPermissions({ request, env });
+    if (u.pathname === '/api/permission') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return onPermission({ request, env });
     }
     if (u.pathname === '/api/escstatus') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
