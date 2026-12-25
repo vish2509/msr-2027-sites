@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>MSR 2027 · Revenue</title>
+<style>
+:root{--bg:#0e1424;--card:#151d33;--line:#243049;--t:#e8ecf5;--mut:#93a0ba;--gold:#e8b44c;--green:#4fc08d;--red:#ef6b6b;--blue:#6aa8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+.w{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+.eyebrow{color:var(--gold);font-size:12px;letter-spacing:.12em;text-transform:uppercase}h1{margin:2px 0 4px;font-size:26px}.sub{color:var(--mut);font-size:13px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:28px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.lbl{color:var(--mut);font-size:12px}.big{font-size:28px;font-weight:700;margin:4px 0}.gold{color:var(--gold)}.good{color:var(--green)}.bad{color:var(--red)}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);font-size:14px}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600;font-size:12px}
+tfoot td{font-weight:700;border-bottom:0}.bar{height:8px;background:#1c2742;border-radius:6px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--gold)}
+.note{color:var(--mut);font-size:12.5px;margin-top:10px}.wrap{overflow-x:auto}
+.yyttl{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}.yyttl h2{margin:0}.daypill{display:inline-flex;flex-direction:column;align-items:flex-end;background:#7c4ddb;color:#fff;padding:8px 16px;border-radius:12px;line-height:1.2}.daypill b{font-size:18px}.daypill small{font-size:12.5px;color:#fff!important;opacity:.95}
+</style></head><body><div class="w">
+<div class="eyebrow">Mahashivratri 2027 · Leadership</div><h1>Revenue dashboard</h1>
+<div class="sub" id="sub"></div><div id="m"></div></div>
+<script>
+fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(D=>{
+const f=n=>Math.round(n).toLocaleString('en-IN'),inr=n=>n>=1e7?'₹'+(n/1e7).toFixed(2)+' cr':n>=1e5?'₹'+(n/1e5).toFixed(1)+' lakh':'₹'+f(n);
+const pc=(a,b)=>b?((a-b)/b*100).toFixed(1).replace(/^(?=\d)/,'+')+'%':'new',cl=(a,b)=>a>=b?'good':'bad';
+const rv=(rows,ci)=>rows.reduce((s,x)=>s+x[ci]*x[1],0);
+const mS=rv(D.msr,4),mS6=rv(D.msr,3),gG=rv(D.goy,3),gG6=rv(D.goy,2),gC=rv(D.goy,4),oN=D.online.n27*D.online.fee;
+const tot=mS+gG+oN,ev=new Date(D.event+'T00:00:00'),t0=new Date();t0.setHours(0,0,0,0);const left=Math.max(0,Math.round((ev-t0)/864e5));
+document.getElementById('sub').textContent='Registrations as of '+D.asof+' ('+D.days+' days before the event) · '+left+' days to go · 2026 figures are estimates at 79 days'+(D.live?' · live from the registration sheet':'');
+const card=(l,v,s,c)=>`<div class="card"><div class="lbl">${l}</div><div class="big ${c||''}">${v}</div><div class="lbl">${s}</div></div>`;
+const LY=Object.fromEntries(D.ly.src.map(x=>[x[0],x])),F26={m:LY['MSR seating pass'][2],g:LY['GOY in person'][2],o:LY['GOY online'][2]},lyT=F26.m+F26.g+F26.o;
+let h=`<h2>Raised so far</h2><div class="grid">`+
+card('Total (three programs)',inr(tot),'MSR seating + GOY in person + GOY online','gold')+
+card('MSR seating pass',inr(mS),`<span class="${cl(mS,mS6)}">${pc(mS,mS6)}</span> vs 2026 at this point (${inr(mS6)})`)+
+card('GOY in person',inr(gG),`<span class="${cl(gG,gG6)}">${pc(gG,gG6)}</span> vs 2026 at this point (${inr(gG6)})`)+
+card('GOY online',inr(oN),`${D.online.n27} registrations at ₹${f(D.online.fee)}`)+`</div>
+<div class="note">Last year's final for the same three programs: ${inr(lyT)} (MSR ${inr(F26.m)}, GOY in person ${inr(F26.g)}, GOY online ${inr(F26.o)}).</div><div class="note">MSR seating revenue covers the seven priced river categories only. Tamiraparani has ${f(D.tami)} more registrations but no fee has been given, so it is not counted in the revenue.</div>`;
+const m25=rv(D.msr,2),CM=D.cmpr||[],CMX=CM[0],EARLY=CMX&&CMX.at&&CMX.at!==D.days?`2027 is as of ${D.asof} (${D.days} days before the event). 2025 and 2026 are their latest recorded counts, at ${CMX.at} days before their own event, so the comparison slightly understates 2027.`:`All three years are compared on the same date (${D.asof}, about ${D.days} days before the event).`;
+if(CM.length){h+=`<div class="yyttl"><h2>Same date, three years: registrations</h2><span class="daypill"><b>${D.days} days before MSR</b><small>${D.asof}${CMX&&CMX.at&&CMX.at!==D.days?' · earlier years at '+CMX.at+' days':''}</small></span></div><div class="card wrap"><table><thead><tr><th>Program<th>2025<th>2026<th>2027<th>vs 2026<th>vs 2025<th>2025 final<th>2026 final</tr></thead><tbody>`+
+CM.map(x=>`<tr><td>${x.p}<td>${x.y25==null?'–':f(x.y25)}<td>${x.y26==null?'–':f(x.y26)}<td><b>${f(x.y27)}</b><td class="${cl(x.y27,x.y26)}">${x.y26?pc(x.y27,x.y26):'–'}<td class="${cl(x.y27,x.y25)}">${x.y25?pc(x.y27,x.y25):'–'}<td>${x.f25==null?'–':f(x.f25)}<td>${x.f26==null?'–':f(x.f26)}</tr>`).join('')+
+`</tbody></table><div class="note">${EARLY} The earlier years come from the analysis sheet. MSR 2027 includes every seating category, including Tamiraparani. GOY online 2027 counts India sign-ups only, while earlier years include overseas programmes. </div></div>`;}
+const sm=(a,i)=>a.reduce((t,x)=>t+x[1]*x[i],0),cnt=(a,i)=>a.reduce((t,x)=>t+x[i],0);
+const cp=n=>(CM.find(x=>x.p===n)||{});
+const mR=[sm(D.msr,2),sm(D.msr,3),sm(D.msr,4)];
+const g26n=cnt(D.goy,2),gav=g26n?sm(D.goy,2)/g26n:0,gp=cp('GOY in person'),on=cp('GOY online');
+const gR=[gp.y25==null?null:Math.round(gp.y25*gav),sm(D.goy,2),sm(D.goy,3)];
+const oR=[on.y25==null?null:on.y25*D.online.fee,on.y26==null?null:on.y26*D.online.fee,on.y27==null?null:on.y27*D.online.fee];
+const SR=[['MSR seating pass (7 priced categories)',mR,'Each year\u2019s category counts \u00d7 pass fee'],['GOY in person',gR,'2026 and 2027: category counts \u00d7 fee. 2025 has no category split, so its '+f(gp.y25||0)+' registrations are priced at the 2026 average of \u20b9'+f(Math.round(gav))],['GOY online',oR,'Registrations \u00d7 \u20b9'+f(D.online.fee)+' (earlier years also had overseas fees)']];
+const t3=[0,1,2].map(k=>SR.reduce((t,x)=>t+(x[1][k]||0),0));
+h+=`<div class="yyttl"><h2>Same date, three years: revenue from registrations</h2><span class="daypill"><b>${D.days} days before MSR</b><small>${D.asof}${CMX&&CMX.at&&CMX.at!==D.days?' · earlier years at '+CMX.at+' days':''}</small></span></div><div class="card wrap"><table><thead><tr><th>Program<th>2025<th>2026<th>2027<th>vs 2026<th>vs 2025<th>How it is worked out</tr></thead><tbody>`+
+SR.map(x=>`<tr><td>${x[0]}<td>${x[1][0]==null?'\u2013':inr(x[1][0])}<td>${x[1][1]==null?'\u2013':inr(x[1][1])}<td><b>${inr(x[1][2])}</b><td class="${cl(x[1][2],x[1][1])}">${x[1][1]?pc(x[1][2],x[1][1]):'\u2013'}<td class="${cl(x[1][2],x[1][0])}">${x[1][0]?pc(x[1][2],x[1][0]):'\u2013'}<td>${x[2]}</tr>`).join('')+
+`</tbody><tfoot><tr><td>Total<td>${inr(t3[0])}<td>${inr(t3[1])}<td>${inr(t3[2])}<td>${pc(t3[2],t3[1])}<td>${pc(t3[2],t3[0])}<td></tr></tfoot></table><div class="note">${EARLY} Revenue is registrations \u00d7 the fee for each category, not money received. 2025 MSR uses the sheet\u2019s 79-day counts and 2026 category counts are the sheet\u2019s estimates, so both are approximate. Tamiraparani is left out because it has no fee. GOY online 2026 opened on 11 Dec 2025, so it has no count at this point.</div></div>`;
+const fin=n=>{const x=LY[n];return x?[x[1],x[2]]:[null,null]};
+const RV=[['GOY in person',...fin('GOY in person'),gG6,gG],['MSR seating pass',...fin('MSR seating pass'),mS6,mS],['GOY online',...fin('GOY online'),null,oN],['Maha Annadhanam',...fin('Maha Annadhanam'),null,null],['Sponsorship',...fin('Sponsorship'),null,null],['Yogeshwara Linga Mahaabhishekam',...fin('Yogeshwara Linga Mahaabhishekam'),null,null]];
+const dash=v=>v==null?'–':inr(v),s25=RV.reduce((s,x)=>s+(x[1]||0),0),s26=RV.reduce((s,x)=>s+(x[2]||0),0);
+h+=`<div class="yyttl"><h2>Same date, three years: revenue</h2></div><div class="card wrap"><table><thead><tr><th>Program<th>2025 final<th>2026 final<th>2026 at this date (est.)<th>2027 so far<th>2027 as % of 2026 final</tr></thead><tbody>`+
+RV.map(x=>`<tr><td>${x[0]}<td>${dash(x[1])}<td>${dash(x[2])}<td>${dash(x[3])}<td>${x[4]==null?'not yet':'<b>'+inr(x[4])+'</b>'}<td>${x[4]==null||!x[2]?'–':(x[4]/x[2]*100).toFixed(1)+'%'}</tr>`).join('')+
+`</tbody><tfoot><tr><td>Total<td>${inr(s25)}<td>${inr(s26)}<td><td>${inr(tot)}<td>${(tot/s26*100).toFixed(1)}%</tr></tfoot></table><div class="note">Finals are the recorded 2025 and 2026 revenue. For MSR seating, 2025 at this date would be about ${inr(m25)} (79-day counts at the same fees). Annadhanam, sponsorship and Yogeshwara Linga Mahaabhishekam have no 2027 figures yet, so the total compares only the three registration programs so far.</div></div>`;
+const row=(x,a,b,fee)=>`<tr><td>${x}<td>${fee}<td>${a[0]}<td>${a[1]}<td>${a[2]}<td>${a[3]}</tr>`;
+h+=`<h2>MSR seating pass by category</h2><div class="card wrap"><table><thead><tr><th>Category<th>Pass fee<th>2026 (est.)<th>2027<th>2027 revenue<th>vs 2026</tr></thead><tbody>`+
+D.msr.map(x=>`<tr><td>${x[0]}<td>₹${f(x[1])}<td>${x[3]}<td><b>${x[4]}</b><td>${inr(x[4]*x[1])}<td class="${cl(x[4],x[3])}">${pc(x[4],x[3])}</tr>`).join('')+
+`</tbody><tfoot><tr><td>Total<td><td>${D.msr.reduce((s,x)=>s+x[3],0)}<td>${D.msr.reduce((s,x)=>s+x[4],0)}<td>${inr(mS)}<td class="${cl(mS,mS6)}">${pc(mS,mS6)}</tr></tfoot></table></div>`;
+h+=`<h2>GOY in person by category</h2><div class="card wrap"><table><thead><tr><th>Category<th>Fee<th>2026 (est.)<th>2027<th>Max seats<th>2027 revenue<th>If sold out</tr></thead><tbody>`+
+D.goy.map(x=>`<tr><td>${x[0]}<td>${inr(x[1])}<td>${x[2]}<td><b>${x[3]}</b><td>${x[4]}<td>${inr(x[3]*x[1])}<td>${inr(x[4]*x[1])}</tr>`).join('')+
+`</tbody><tfoot><tr><td>Total<td><td>${D.goy.reduce((s,x)=>s+x[2],0)}<td>${D.goy.reduce((s,x)=>s+x[3],0)}<td>${D.goy.reduce((s,x)=>s+x[4],0)}<td>${inr(gG)}<td>${inr(gC)}</tr></tfoot></table></div>
+<div class="note">${(gG/gC*100).toFixed(1)}% of the sold-out ceiling is booked. Kedarnath and Tungnath are the largest seat pools; Madhyamaheshwar carries most of the value per seat.</div>`;
+
+const sc=[0,1,2].map(i=>{const m=F26.m*D.scen.msr[i][1],g=[F26.g,(F26.g+gC)/2,gC][i],o=D.scen.online[i][1];return {n:['Conservative','Base','Best case'][i],m,g,o,t:m+g}});
+h+=`<h2>Projected finish</h2><div class="card wrap"><table><thead><tr><th>Scenario<th>MSR seating<th>GOY in person<th>Total MSR + GOY in person<th>vs 2026 final<th>GOY online (India), separate</tr></thead><tbody>`+
+sc.map(s=>`<tr><td>${s.n}<td>${inr(s.m)}<td>${inr(s.g)}<td><b>${inr(s.t)}</b><td class="${cl(s.t,F26.m+F26.g)}">${pc(s.t,F26.m+F26.g)}<td>${inr(s.o)}</tr>`).join('')+
+`</tbody></table><div class="note">Assumptions: MSR seating ends at 1.25× / 1.6× / 2.0× of last year's final; GOY in person ends flat on last year / halfway to a full house / sold out; GOY online is shown separately, because only 41 India registrations are in so far against 7,373 India registrations last year; it uses the growth cases (same pace, +5%, +10% a week). These are planning scenarios, not forecasts.</div></div>`;
+h+=`<h2>Last year at a glance (all sources)</h2><div class="card wrap"><table><thead><tr><th>Source<th>2025 final<th>2026 final<th>Change</tr></thead><tbody>`+
+D.ly.src.map(x=>`<tr><td>${x[0]}<td>${x[1]==null?'–':inr(x[1])}<td><b>${inr(x[2])}</b><td class="${x[1]==null?'':cl(x[2],x[1])}">${x[1]==null?'new':pc(x[2],x[1])}</tr>`).join('')+
+`</tbody><tfoot><tr><td>Total<td>${inr(D.ly.src.reduce((s,x)=>s+(x[1]||0),0))}<td>${inr(D.ly.src.reduce((s,x)=>s+x[2],0))}<td></tr></tfoot></table><div class="note">2026 target was ${inr(D.ly.target26)}; the actual came in at ${inr(D.ly.src.reduce((s,x)=>s+x[2],0))}. Source: MSR Revenue Projection – 2026.</div></div>
+<h2>What was inside last year's GOY online</h2><div class="card wrap"><table><thead><tr><th>Programme<th>2026 revenue</tr></thead><tbody>`+
+D.ly_online26.map(x=>`<tr><td>${x[0]}<td>${inr(x[1])}</tr>`).join('')+
+`</tbody><tfoot><tr><td>Total<td>${inr(F26.o)}</tr></tfoot></table><div class="note">Last year's ${inr(F26.o)} includes overseas and US programmes at their own prices. The 2027 online line above counts India registrations at ₹1,500 only, so it will look far lower until overseas programmes are added.</div></div>`;
+const tr=D.online.trend,mx=Math.max(...tr.map(x=>x[1]));
+h+=`<h2>GOY online registrations</h2><div class="card">`+tr.map(x=>`<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span class="lbl" style="width:90px">${x[0].replace(' 2026','')}</span><div class="bar" style="flex:1;margin:0"><i style="width:${x[1]/mx*100}%"></i></div><b style="width:40px;text-align:right">${x[1]}</b></div>`).join('')+
+`<div class="note">India online only, at ₹1,500 a registration.</div></div>`;
+document.getElementById('m').innerHTML=h;
+}).catch(e=>{document.getElementById('m').innerHTML='<div class="card bad">Could not load data.</div>'});
+</script></body></html>

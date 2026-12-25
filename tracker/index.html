@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>try{var t=localStorage.getItem("kala-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}</script>
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#6035c4" />
+    <title>Kala Bot · MSR 2027</title>
+    <link rel="icon" href="assets/kala.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div id="shade" data-act="closeNav"></div>
+    <aside id="sidebar" aria-label="Planner sidebar"></aside>
+    <div id="shell">
+      <header id="top"></header>
+      <main id="main" tabindex="-1"><div class="loading">Opening the MSR planner…</div></main>
+    </div>
+    <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+    <div role="status" id="toast" aria-live="polite"></div>
+    <input hidden id="contacts" type="file" accept=".html,.htm,text/html" />
+    <input hidden id="restore" type="file" accept=".json,application/json" />
+    <script src="icons.js"></script>
+    <script src="snapshot.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

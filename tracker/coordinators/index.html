@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#6035c4"><title>Kala Bot · Area coordinators</title>
+<link rel="icon" href="../assets/kala.svg">
+<script>try{var t=localStorage.getItem("kala-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+@font-face{font-family:DM;src:url(../assets/dm.woff2) format('woff2');font-weight:100 1000;font-display:swap}
+@font-face{font-family:SourceSerif;src:url(../assets/serif.woff2) format('woff2');font-weight:200 900;font-display:swap}
+:root{--card:#fff;--accent:#693bc9;--dark:#5225b0;--pale:#f1ebff;--bg:#f8f8fb;--text:#201f30;--muted:#727184;--border:#e7e6ee;--red:#c43a3a;--green:#16805a;--amber:#a56a00;--tr:#fdecec;--ta:#fff4dc;--tg:#e3f5ee;color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--card:#1b1829;--accent:#9b7aec;--dark:#c4adff;--pale:#2a2145;--bg:#12101c;--text:#ece9f7;--muted:#9b98ae;--border:#2d2a40;--red:#ff8a95;--green:#5fd6a4;--amber:#f0b45a;--tr:#3a1d27;--ta:#3a2d14;--tg:#153329}
+.themebtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--border)!important;background:var(--card)!important;color:var(--muted);display:grid;place-items:center;font-size:16px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.48 DM,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0}button{cursor:pointer;border:0;background:none;padding:0}
+header{background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+.bar{max-width:980px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar img{width:30px;height:30px}.bar b{font-size:17px}.bar small{color:var(--muted)}.sp{flex:1}
+main{max-width:980px;margin:auto;padding:20px}
+h1{font:600 28px/1.2 SourceSerif,Georgia,serif;margin:6px 0 4px}h2{margin:0;font-size:17px}
+.sub{color:var(--muted);margin:0 0 16px}
+.tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+.tabs button{padding:9px 16px;border-radius:10px;font-weight:600;color:var(--muted);background:var(--card);border:1px solid var(--border)}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.chips button{padding:5px 12px;border-radius:99px;border:1px solid var(--border);background:var(--card);font-weight:500}.chips .on{background:var(--pale);border-color:var(--accent);color:var(--dark)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 16px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px}.kpi b{display:block;font-size:24px}.kpi span{color:var(--muted);font-size:12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:10px}
+.task{display:grid;grid-template-columns:1fr auto;gap:10px 16px}.task.chg{border-color:var(--accent);box-shadow:0 0 0 2px #693bc91a}
+.task h3{margin:0 0 2px;font-size:14.5px;font-weight:600}.task small{color:var(--muted)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+label{display:grid;gap:3px;font-size:12px;color:var(--muted);font-weight:500}
+input,select,textarea{border:1px solid var(--border);border-radius:9px;padding:8px 10px;background:var(--card);color:var(--text);font-size:13.5px}
+textarea{min-height:90px;resize:vertical;width:100%}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:600;margin-left:6px}
+.t-red{background:var(--tr);color:var(--red)}.t-amber{background:var(--ta);color:var(--amber)}.t-green{background:var(--tg);color:var(--green)}
+.btn{background:var(--accent);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600}.btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:var(--card);color:var(--dark);border:1px solid var(--border)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.form .full{grid-column:1/-1}
+.sticky{position:sticky;bottom:0;background:var(--card);backdrop-filter:blur(6px);border-top:1px solid var(--border);padding:12px 20px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.msg{padding:10px 14px;border-radius:10px;margin:0 0 12px}.ok{background:var(--tg);color:var(--green)}.err{background:var(--tr);color:var(--red)}
+.empty{text-align:center;color:var(--muted);padding:40px 10px}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}.task{grid-template-columns:1fr}.form{grid-template-columns:1fr}}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;margin-top:4px}.seg button{padding:7px 14px;font-size:13px;font-weight:600;background:var(--card);color:var(--muted)}.seg button+button{border-left:1px solid var(--border)}.seg button.on.Pending{background:var(--ta);color:var(--amber)}.seg button.on.Done{background:var(--tg);color:var(--green)}
+</style></head>
+<body>
+<header><div class="bar"><img src="../assets/kala.svg" alt=""><div><b>Kala Bot</b><br><small>Area coordinators · MSR 2027</small></div><span class="sp"></span><small id="who"></small><button class="themebtn" id="th" aria-label="Light or dark mode" title="Light / dark">◐</button></div></header>
+<main id="app"><div class="empty">Loading your area…</div></main>
+<script>
+const $=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),TD=LD(new Date());
+const fmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'No date';
+const STAT=['Not started','In progress','Blocked','Done'];
+let cal=null,slots=null,pick='',bdate='',bdur=30,M=null,tab='tasks',area='',chg={},show='open',name='';
+try{name=localStorage.getItem('kala_coord_name')||''}catch{}
+const note=(h,c)=>`<div class="msg ${c}" role="status">${h}</div>`;
+async function load(){
+  try{
+    const r=await fetch('/api/me',{cache:'no-store'});const j=await r.json();
+    if(!r.ok)throw Error(j.error||'Could not load');
+    M=j;area=j.areas[0]||'';$('who').textContent=j.email;draw();
+  }catch(e){$('app').innerHTML=`<div class="empty"><b>${E(e.message)}</b><p>If you were expecting access, ask the MSR execution team to add your email and area.</p></div>`}
+}
+const gcal=(t,d,x)=>{const e=encodeURIComponent,n=d?new Date(Date.parse(d+'T00:00:00Z')+864e5).toISOString().slice(0,10).replace(/-/g,''):'';return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+e(t)+(d?'&dates='+d.replace(/-/g,'')+'/'+n:'')+'&details='+e(x)+'&ctz=Asia/Kolkata'};
+const tcal=t=>gcal('[MSR] '+t.area+' – '+t.t,t.due,'Area: '+t.area+'\nOwner: '+(t.o||'—')+'\nStatus: '+t.s);
+const mine=()=>M.tasks.filter(t=>t.area===area);
+const key=t=>t.area+'||'+t.t;
+const cur=t=>chg[key(t)]||{};
+const isDone=t=>(cur(t).s||t.s)==='Done';
+function tasksView(){
+  const all=mine(),open=all.filter(t=>!isDone(t)),late=open.filter(t=>t.due&&t.due<TD),soon=open.filter(t=>t.due>=TD&&t.due<=LD(new Date(Date.now()+7*864e5))),nodate=open.filter(t=>!t.due);
+  const list=(show==='open'?open:show==='late'?late:show==='nodate'?nodate:all).slice().sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+  const n=Object.keys(chg).length;
+  return `<div class="kpis"><div class="kpi"><b>${open.length}</b><span>Open</span></div><div class="kpi"><b style="color:var(--red)">${late.length}</b><span>Overdue</span></div><div class="kpi"><b>${soon.length}</b><span>Due in 7 days</span></div><div class="kpi"><b>${nodate.length}</b><span>Need a date</span></div></div>
+  <div class="chips">${[['open','Open'],['late','Overdue'],['nodate','Need a date'],['all','All']].map(([k,v])=>`<button class="${show===k?'on':''}" data-show="${k}">${v}</button>`).join('')}</div>
+  ${list.length?list.map(t=>{const c=cur(t),i=M.tasks.indexOf(t);const st=c.s||(STAT.includes(t.s)?t.s:'Not started');return `<div class="card task ${chg[key(t)]?'chg':''}"><div><h3>${E(t.t)}${t.due&&t.due<TD&&st!=='Done'?'<span class="tag t-red">Overdue</span>':''}${st==='Done'?'<span class="tag t-green">Done</span>':''}</h3><small>${E(t.src)} · Owner: ${E(t.o||'—')} · Due ${fmt(t.due)} · <a href="${E(tcal(t))}" target="_blank" rel="noopener">Add to Google Calendar</a></small></div>
+  <div class="ctl"><label>Status<select data-i="${i}" data-f="s">${STAT.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}</select></label><label>Start<input type="date" data-i="${i}" data-f="start" value="${E(c.start||'')}"></label><label>End<input type="date" data-i="${i}" data-f="end" value="${E(c.end??t.due)}"></label></div></div>`}).join(''):'<div class="empty">Nothing here.</div>'}
+  <div class="sticky"><span>${n?`<b>${n}</b> change${n>1?'s':''} ready`:'Change a status or date to submit'}</span><span><input id="nm" placeholder="Your name" value="${E(name)}" maxlength="60" style="margin-right:8px"><button class="btn" id="sub" ${n?'':'disabled'}>Submit ${n||''} update${n===1?'':'s'}</button></span></div>`;
+}
+const RS={};
+const eff=(r,k)=>RS[r.group+'~'+r.area+'|'+k]||(k==='Budget'?(r.bud==='Submitted'?'Done':'Pending'):(['Partial','Empty'].includes(r.sh)||['Partial','Empty'].includes(r.my)?'Pending':'Done'));
+function reqView(){
+  const rows=(M.reqs||[]).filter(r=>r.area.toLowerCase()===area.toLowerCase());
+  if(!rows.length)return '<div class="card"><div class="empty">No requirement sheet row for this area.</div></div>';
+  return rows.map(r=>{const bud=['Submitted','Partial','Not Submitted'].includes(r.bud);
+   const seg=(k)=>`<div class="seg">${['Pending','Done'].map(v=>`<button data-rs="${E(r.group)}~${E(r.area)}|${k}|${v}" class="${eff(r,k)===v?'on '+v:''}">${v}</button>`).join('')}</div>`;
+   return `<div class="card task"><div><h3>${E(r.area)}</h3><small>${E(r.group)} · ${E(r.coordinator||'—')}</small></div><div class="ctl"><label>Requirement${seg('Requirement')}</label>${bud?`<label>Budget${seg('Budget')}</label>`:''}<a href="${E(gcal('[MSR] Requirements – '+r.area,'', 'Follow up on the requirement and budget for MSR 2027.'))}" target="_blank" rel="noopener" style="align-self:end">Add to Google Calendar</a></div></div>`}).join('');
+}
+function areaSel(){return `<label>Area<select id="ar">${M.areas.map(a=>`<option ${a===area?'selected':''}>${E(a)}</option>`).join('')}</select></label>`}
+function escView(){return `<div class="card"><h2>Raise an escalation</h2><p class="sub">Goes to the MSR execution leads, with your area attached.</p><div class="form">${areaSel()}
+ <label>Severity<select id="sev"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select></label>
+ <label>Support needed from<select id="from">${['MSR core team','Execution lead','Budget / Accounts','Dorms / Admin','Vendors / Production','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+ <label>Needed by<input type="date" id="by" min="${TD}"></label>
+ <label class="full">Title<input id="title" maxlength="150"></label><label class="full">Details<textarea id="det" maxlength="1500"></textarea></label>
+ <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="go">Send escalation</button></div></div><div id="res"></div></div>`}
+function mtgView(){
+  if(cal) return `<div class="card"><h2>Book a meeting with the MSR execution team</h2><p class="sub">Pick a day to see the free times in the MSR execution calendar. The slot is booked as soon as you confirm.</p><div class="form">${areaSel()}
+ <label>Topic<input id="topic" maxlength="150"></label><label class="full">Why is it needed?<textarea id="why" maxlength="1500"></textarea></label>
+ <label>Date<input type="date" id="bd" min="${TD}" value="${E(bdate)}"></label>
+ <label>Duration<select id="bdur">${[15,30,45,60,90].map(x=>`<option ${x===bdur?'selected':''} value="${x}">${x} min</option>`).join('')}</select></label>
+ <div class="full"><div style="font-size:12px;color:var(--muted);font-weight:500;margin-bottom:6px">Available times${slots&&slots.hours?' ('+E(slots.hours)+')':''}</div>
+ ${!bdate?'<small style="color:var(--muted)">Choose a date first.</small>':slots===null?'<small>Checking the calendar…</small>':slots.error?`<div class="msg err">${E(slots.error)}</div>`:slots.slots.length?`<div class="chips">${slots.slots.map(t=>`<button class="${pick===t?'on':''}" data-slot="${t}">${t}</button>`).join('')}</div>`:`<small style="color:var(--muted)">${E(slots.note||'No free times that day. Try another date.')}</small>`}</div>
+ <label>Mode<select id="mode">${['Either','Online','In person'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+ <label>Who should attend<input id="att" maxlength="200"></label>
+ <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="book" ${pick?'':'disabled'}>${pick?'Book '+E(fmt(bdate))+' at '+pick:'Pick a time'}</button></div></div><div id="res"></div></div>`;
+  return `<div class="card"><h2>Request a meeting with the MSR team</h2><p class="sub">Give two possible dates. The team will confirm.</p><div class="form">${areaSel()}
+ <label>Topic<input id="topic" maxlength="150"></label><label class="full">Why is it needed?<textarea id="why" maxlength="1500"></textarea></label>
+ <label>Preferred date<input type="date" id="d1" min="${TD}"></label><label>Alternative date<input type="date" id="d2" min="${TD}"></label>
+ <label>Time of day<select id="tod">${['Any','Morning','Afternoon','Evening'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+ <label>Duration<select id="dur">${[15,30,45,60,90].map(x=>`<option ${x===30?'selected':''} value="${x}">${x} min</option>`).join('')}</select></label>
+ <label>Mode<select id="mode">${['Either','Online','In person'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+ <label>Who should attend<input id="att" maxlength="200"></label>
+ <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="go">Send request</button></div></div><div id="res"></div></div>`}
+async function loadSlots(){
+  if(!bdate){slots=null;draw();return}
+  slots=null;pick='';draw();restore();
+  try{const r=await fetch('/api/slots?date='+bdate+'&dur='+bdur,{cache:'no-store'});slots=await r.json();if(!r.ok)slots={error:slots.error||'Could not read the calendar'}}
+  catch{slots={error:'Could not read the calendar'}}
+  draw();restore();
+}
+let kept={};
+function keep(){kept={};['topic','why','att','nm2','mode'].forEach(i=>{const e=$(i);if(e)kept[i]=e.value})}
+function restore(){Object.entries(kept).forEach(([i,v])=>{const e=$(i);if(e)e.value=v})}
+async function probeCal(){
+  if(cal!==null)return;
+  try{const r=await fetch('/api/slots?date='+TD+'&dur=30',{cache:'no-store'});const j=await r.json();cal=!!(r.ok&&j.configured)}catch{cal=false}
+  if(tab==='mtg')draw();
+}
+function draw(){
+  const chips=M.areas.length>1?`<div class="chips">${M.areas.map(a=>`<button class="${a===area?'on':''}" data-area="${E(a)}">${E(a)}</button>`).join('')}</div>`:'';
+  $('app').innerHTML=`<h1>${E(M.areas.length>1?'Your areas':area)}</h1><p class="sub">Data as of ${fmt(M.asof)} · Event ${fmt(M.event)}. You only see tasks for your own area.</p>${tab==='tasks'||tab==='req'?chips:''}
+  <div class="tabs">${[['tasks','My tasks'],['esc','Raise an escalation'],['req','Requirement & budget'],['mtg','Request a meeting']].map(([k,v])=>`<button class="${tab===k?'on':''}" data-tab="${k}">${v}</button>`).join('')}</div>
+  ${tab==='tasks'?tasksView():tab==='req'?reqView():tab==='esc'?escView():mtgView()}`;
+}
+async function post(path,body){
+  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let j={};try{j=await r.json()}catch{}if(!r.ok||!j.saved)throw Error(j.error||'Could not save. Try again.');return j;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.rs){const [ga,k,v]=b.dataset.rs.split('|'),[g,a]=ga.split('~');const old=RS[ga+'|'+k];RS[ga+'|'+k]=v;draw();
+    try{await post('reqstatus',{name:name||'',changes:[{area:a,group:g,kind:k,status:v}]});$('app').insertAdjacentHTML('afterbegin',note(E(a)+': '+k.toLowerCase()+' marked '+v.toLowerCase()+'. Saved.','ok'))}
+    catch(x){if(old)RS[ga+'|'+k]=old;else delete RS[ga+'|'+k];draw();$('app').insertAdjacentHTML('afterbegin',note(E(x.message),'err'))}return}
+  if(b.dataset.tab){keep();tab=b.dataset.tab;draw();if(tab==='mtg')probeCal()}
+  else if(b.dataset.slot){keep();pick=b.dataset.slot;draw();restore()}
+  else if(b.dataset.area){area=b.dataset.area;draw()}
+  else if(b.dataset.show){show=b.dataset.show;draw()}
+  else if(b.id==='sub'){
+    name=($('nm').value||'').trim();if(!name){alert('Please enter your name.');return}
+    try{localStorage.setItem('kala_coord_name',name)}catch{}
+    const changes=Object.values(chg).map(c=>({area:c.area,task:c.task,status:c.s||'',start:c.start||'',end:c.end||''}));
+    b.disabled=true;b.textContent='Sending…';
+    try{const j=await post('update',{name,changes});M.tasks.forEach(t=>{const c=chg[key(t)];if(c){if(c.s)t.s=c.s;if(c.end)t.due=c.end}});chg={};draw();$('app').insertAdjacentHTML('afterbegin',note(`Submitted ${j.saved} update${j.saved>1?'s':''}. The MSR team will review them.`,'ok'))}
+    catch(x){b.disabled=false;b.textContent='Submit';$('app').insertAdjacentHTML('afterbegin',note(E(x.message),'err'))}
+  }else if(b.id==='book'){
+    const nm=($('nm2').value||'').trim(),body={name:nm,area:$('ar').value,topic:$('topic').value.trim(),why:$('why').value.trim(),date:bdate,time:pick,duration:bdur,mode:$('mode').value,attendees:$('att').value.trim()};
+    if(!nm||!body.topic||!body.why){$('res').innerHTML=note('Please fill in your name, topic and reason.','err');return}
+    try{localStorage.setItem('kala_coord_name',nm)}catch{};name=nm;
+    b.disabled=true;b.textContent='Booking…';
+    try{const j=await post('book',body);const when=fmt(bdate)+' at '+pick+' IST ('+bdur+' min)';pick='';slots=null;bdate='';draw();$('app').insertAdjacentHTML('afterbegin',note('Booked: '+E(when)+'. It is now on the MSR execution calendar.','ok'))}
+    catch(x){b.disabled=false;b.textContent='Book';$('res').innerHTML=note(E(x.message),'err');if(/taken/.test(x.message))loadSlots()}
+  }else if(b.id==='go'){
+    const nm=($('nm2').value||'').trim(),a=$('ar').value;if(!nm){$('res').innerHTML=note('Please enter your name.','err');return}
+    try{localStorage.setItem('kala_coord_name',nm)}catch{}name=nm;
+    const body=tab==='esc'?{name:nm,area:a,severity:$('sev').value,from:$('from').value,needed_by:$('by').value,title:$('title').value.trim(),details:$('det').value.trim()}:{name:nm,area:a,topic:$('topic').value.trim(),why:$('why').value.trim(),date1:$('d1').value,date2:$('d2').value,tod:$('tod').value,duration:$('dur').value,mode:$('mode').value,attendees:$('att').value.trim()};
+    if(tab==='esc'?!(body.title&&body.details):!(body.topic&&body.why&&body.date1&&body.date2)){$('res').innerHTML=note('Please fill in all required fields.','err');return}
+    b.disabled=true;
+    try{await post(tab==='esc'?'escalate':'meeting',body);draw();$('app').insertAdjacentHTML('afterbegin',note(tab==='esc'?'Escalation sent to the MSR execution leads.':'Meeting request sent. The team will reply with a time.','ok'))}
+    catch(x){b.disabled=false;$('res').innerHTML=note(E(x.message),'err')}
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;if(t.id==='ar'){area=t.value;return}
+  if(t.id==='bd'){keep();bdate=t.value;loadSlots();return}
+  if(t.id==='bdur'){keep();bdur=+t.value;loadSlots();return}
+  if(t.dataset.i===undefined)return;const task=M.tasks[+t.dataset.i],k=key(task),c=chg[k]||{area:task.area,task:task.t};
+  c[t.dataset.f]=t.value;
+  if((!c.s||c.s===task.s)&&!c.start&&(!c.end||c.end===task.due))delete chg[k];else chg[k]=c;
+  const y=scrollY;draw();scrollTo(0,y);
+});
+load();
+</script><script>document.getElementById("th").onclick=function(){var t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;try{localStorage.setItem("kala-theme",t)}catch(e){}}</script>
+</body></html>
