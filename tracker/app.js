@@ -2046,6 +2046,7 @@ async function start() {
         if (ex?.configured && ex.tracker && ex.milestones?.length) {
           D.tracker = ex.tracker;
           D.milestones = ex.milestones;
+          if (ex.area?.length) D.area = ex.area;
           D.execLive = ex.at;
           return true;
         }

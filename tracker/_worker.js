@@ -510,7 +510,17 @@ async function onExecution({ request, env }) {
         const st = String(row[mS] || '').trim().toLowerCase();
         milestones.push({ m: String(row[0] || ''), y: String(row[1] || '').trim(), t, a: String(row[3] || '').trim(), done: st === 'done', s: st || 'pending', days: null });
       }
-      execCache = { t: Date.now(), body: JSON.stringify({ configured: true, at: new Date().toISOString(), tracker, milestones }) };
+      // Area tasks come from the "Dashboard Feed" tab, which the hourly Apps Script in the sheet rebuilds. Optional: absent until the script is installed.
+      let area = [];
+      try {
+        const fr = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values/${encodeURIComponent("'Dashboard Feed'!A1:F3000")}`, { headers: { Authorization: 'Bearer ' + tok } });
+        if (fr.ok) {
+          const F = (await fr.json()).values || [];
+          if (F[0] && String(F[0][0]).trim() === 'Area' && String(F[0][1]).trim() === 'Task')
+            area = F.slice(1).filter((x) => x[1]).map((x) => ({ a: String(x[0] || '').trim(), t: String(x[1]).trim(), o: String(x[2] || '').trim(), due: /^\d{4}-\d{2}-\d{2}$/.test(x[3] || '') ? x[3] : '', s: ['Pending', 'In Progress', 'Not started'].includes(x[4]) ? x[4] : 'Not started' }));
+        }
+      } catch (e) { /* keep the snapshot */ }
+      execCache = { t: Date.now(), body: JSON.stringify({ configured: true, at: new Date().toISOString(), tracker, milestones, area }) };
     }
     return new Response(execCache.body, { headers: H });
   } catch (e) {
