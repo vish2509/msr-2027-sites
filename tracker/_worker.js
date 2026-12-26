@@ -753,14 +753,14 @@ async function onLive({ env }) {
       const tok = await token(env, 'https://www.googleapis.com/auth/spreadsheets.readonly');
       const names = ['Summary', 'Registrations', 'GOY Registrations', 'GOY Online Registrations', 'MSR Volunteering', 'MSR Seating Forecast', 'GOY Forecast', 'GOY Online Forecast', 'MSR Volunteering Forecast'];
       const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.ANALYSIS_SHEET_ID}/values:batchGet?majorDimension=ROWS&` + names.map((n) => 'ranges=' + encodeURIComponent(n)).join('&'), { headers: { Authorization: 'Bearer ' + tok } });
-      if (!r.ok) throw new Error('read ' + r.status);
+      if (!r.ok) throw new Error('Google read ' + r.status + ' ' + ((await r.text().catch(() => '')).slice(0, 160)));
       const j = await r.json(), S = {};
       j.valueRanges.forEach((v, x) => (S[names[x]] = v.values || []));
       liveCache = { t: Date.now(), body: JSON.stringify({ configured: true, ...liveOverlay(S) }) };
     }
     return new Response(liveCache.body, { headers: H });
   } catch (e) {
-    return new Response('{"configured":false}', { headers: H });
+    return new Response(JSON.stringify({ configured: false, error: String((e && e.message) || e) }), { headers: H });
   }
 }
 
