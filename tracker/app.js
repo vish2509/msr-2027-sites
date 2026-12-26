@@ -2040,6 +2040,24 @@ async function start() {
     }
     server = status?.configured === true;
     if (server) loadPerms();
+    if (server) {
+      const loadExec = async () => {
+        const ex = await read('/api/execution');
+        if (ex?.configured && ex.tracker && ex.milestones?.length) {
+          D.tracker = ex.tracker;
+          D.milestones = ex.milestones;
+          D.execLive = ex.at;
+          return true;
+        }
+        return false;
+      };
+      await loadExec();
+      setInterval(async () => {
+        if (document.hidden || !(await loadExec())) return;
+        compute();
+        if (!modal.open) render();
+      }, 600000);
+    }
     preview = status?.preview === true;
   }
   compute();

@@ -462,6 +462,61 @@ async function onPermission({ request, env }) {
   }
   return J({ saved: 1, id });
 }
+
+// ---- Live execution data: the Tracker and Monthly Milestone tabs of the Execution Sheet, read on demand (cached 60 seconds). Read only.
+const MON3 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function parseDue(v) {
+  v = String(v || '').trim();
+  if (!v) return '';
+  let d, m, y;
+  let x = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (x) return v;
+  if ((x = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) { m = +x[1]; d = +x[2]; y = +x[3]; }
+  else if ((x = v.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3})[a-z]*(?:[\s-]+(\d{2,4}))?$/))) {
+    d = +x[1]; m = MON3[x[2].toLowerCase()]; y = x[3] ? +x[3] : 0;
+    if (y && y < 100) y += 2000;
+  } else return '';
+  if (!m || !d || d > 31) return '';
+  if (!y) y = m >= 4 ? 2026 : 2027; // the event year runs April 2026 to March 2027
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+let execCache = { t: 0, body: null };
+async function onExecution({ request, env }) {
+  const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  if (!request.headers.get('Cf-Access-Authenticated-User-Email')) return new Response('{"error":"Sign-in required"}', { status: 401, headers: H });
+  if (!env.SHEET_ID || !env.GOOGLE_SA_EMAIL || !env.GOOGLE_SA_KEY) return new Response('{"configured":false}', { headers: H });
+  try {
+    if (!execCache.body || Date.now() - execCache.t > 60000) {
+      const tok = await token(env, 'https://www.googleapis.com/auth/spreadsheets.readonly');
+      const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values:batchGet?majorDimension=ROWS&ranges=${encodeURIComponent("'Tracker'!A1:K3000")}&ranges=${encodeURIComponent("'Monthly Milestone'!A1:K400")}`, { headers: { Authorization: 'Bearer ' + tok } });
+      if (!r.ok) throw new Error('Google read ' + r.status);
+      const j = await r.json(), T = j.valueRanges[0].values || [], M = j.valueRanges[1].values || [];
+      const th = (T[0] || []).map((x) => String(x).trim().toLowerCase()), ix = (n) => th.indexOf(n);
+      const cA = ix('area'), cT = ix('action item'), cO = ix('owner'), cE = ix('planned end date'), cS = ix('status');
+      if ([cA, cT, cO, cE, cS].some((c) => c < 0)) throw new Error('Tracker headings changed');
+      const tracker = [];
+      for (const row of T.slice(1)) {
+        const t = String(row[cT] || '').replace(/\s+/g, ' ').trim(), st = String(row[cS] || '').trim().toLowerCase();
+        if (!t || st === 'done' || st === 'completed') continue;
+        tracker.push({ a: String(row[cA] || '').trim(), t, o: String(row[cO] || '').replace(/\s+/g, ' ').trim(), due: parseDue(row[cE]), s: 'Pending' });
+      }
+      const mh = (M[0] || []).map((x) => String(x).trim().toLowerCase());
+      const mC = mh.indexOf('milestone'), mS = mh.indexOf('status');
+      if (mC < 0 || mS < 0) throw new Error('Milestone headings changed');
+      const milestones = [];
+      for (const row of M.slice(1)) {
+        const t = String(row[mC] || '').trim();
+        if (!t) continue;
+        const st = String(row[mS] || '').trim().toLowerCase();
+        milestones.push({ m: String(row[0] || ''), y: String(row[1] || '').trim(), t, a: String(row[3] || '').trim(), done: st === 'done', s: st || 'pending', days: null });
+      }
+      execCache = { t: Date.now(), body: JSON.stringify({ configured: true, at: new Date().toISOString(), tracker, milestones }) };
+    }
+    return new Response(execCache.body, { headers: H });
+  } catch (e) {
+    return new Response(JSON.stringify({ configured: false, error: String((e && e.message) || e) }), { headers: H });
+  }
+}
 async function onMeeting({ request, env }) {
   const g = await guard(request, env);
   if (g.err) return g.err;
@@ -822,6 +877,7 @@ export default {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return onRequestPost({ request, env });
     }
+    if (u.pathname === '/api/execution' && request.method === 'GET') return onExecution({ request, env });
     if (u.pathname === '/api/permissions' && request.method === 'GET') return onPermissions({ request, env });
     if (u.pathname === '/api/permission') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
