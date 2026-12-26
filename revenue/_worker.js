@@ -17,7 +17,7 @@ async function token(env) {
   const sig = b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head + '.' + claim)));
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + head + '.' + claim + '.' + sig });
   const j = await r.json();
-  if (!j.access_token) throw new Error('Google sign-in failed');
+  if (!j.access_token) throw new Error('Google sign-in failed' + (j.error_description ? ' (' + j.error_description + ')' : ''));
   return j.access_token;
 }
 const N = (v) => { v = String(v ?? '').trim().replace(/,/g, '').replace(/\+/g, '').replace(/%/g, ''); if (v === '') return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
@@ -157,7 +157,14 @@ export default {
     if (u.pathname === '/data.json' && env.GOOGLE_SA_KEY && env.ANALYSIS_SHEET_ID) {
       try {
         return new Response(await live(env), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-      } catch (e) { /* fall back to the last uploaded snapshot */ }
+      } catch (e) {
+        // fall back to the last uploaded snapshot, and say why the live read failed
+        try {
+          const snap = await (await env.ASSETS.fetch(new URL('/data.json', request.url))).json();
+          snap.live_error = String((e && e.message) || e).slice(0, 300);
+          return new Response(JSON.stringify(snap), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+        } catch (e2) { /* plain fallback below */ }
+      }
     }
     return env.ASSETS.fetch(request);
   },

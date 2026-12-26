@@ -22,7 +22,7 @@ const pc=(a,b)=>b?((a-b)/b*100).toFixed(1).replace(/^(?=\d)/,'+')+'%':'new',cl=(
 const rv=(rows,ci)=>rows.reduce((s,x)=>s+x[ci]*x[1],0);
 const mS=rv(D.msr,4),mS6=rv(D.msr,3),gG=rv(D.goy,3),gG6=rv(D.goy,2),gC=rv(D.goy,4),oN=D.online.n27*D.online.fee;
 const tot=mS+gG+oN,ev=new Date(D.event+'T00:00:00'),t0=new Date();t0.setHours(0,0,0,0);const left=Math.max(0,Math.round((ev-t0)/864e5));
-document.getElementById('sub').textContent='Registrations as of '+D.asof+' ('+D.days+' days before the event) · '+left+' days to go · 2026 figures are estimates at 79 days'+(D.live?' · live from the registration sheet':'');
+document.getElementById('sub').textContent='Registrations as of '+D.asof+' ('+D.days+' days before the event) · '+left+' days to go · 2026 figures are estimates at 79 days'+(D.live?' · live from the registration sheet':(D.live_error?' · NOT LIVE: '+D.live_error:''));
 const card=(l,v,s,c)=>`<div class="card"><div class="lbl">${l}</div><div class="big ${c||''}">${v}</div><div class="lbl">${s}</div></div>`;
 const LY=Object.fromEntries(D.ly.src.map(x=>[x[0],x])),F26={m:LY['MSR seating pass'][2],g:LY['GOY in person'][2],o:LY['GOY online'][2]},lyT=F26.m+F26.g+F26.o;
 let h=`<h2>Raised so far</h2><div class="grid">`+
