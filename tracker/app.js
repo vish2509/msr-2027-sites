@@ -1755,8 +1755,11 @@ const actions = {
   delete: removeTask,
   pagenum: (v) => {
     S.f.page += Number(v);
-    $('results').innerHTML = results();
-    window.scrollTo(0, 0);
+    const r = $('results');
+    r.innerHTML = results();
+    lockScroll = Date.now() + 400;
+    const top = r.getBoundingClientRect().top;
+    if (top < 90 || top > innerHeight - 120) window.scrollTo(0, top + scrollY - 90);
   },
   resetFilters: () => list(),
   reqset: (v) => {
