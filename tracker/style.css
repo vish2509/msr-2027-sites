@@ -2445,3 +2445,8 @@ table.cmp tr.tot td { font-weight: 700; border-bottom: 0; }
 .daypill b { font-size: 18px; font-weight: 700; }
 .daypill small { font-size: 12.5px; color: inherit !important; opacity: 0.95; }
 :root[data-theme='dark'] .daypill { background: var(--pale2); color: #201f30; }
+
+.inl{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-left:auto}
+.inl label{display:flex;flex-direction:column;font-size:10px;color:var(--muted,#8d97b0);gap:2px}
+.inl select,.inl input{font-size:12px;padding:4px 6px;max-width:150px;border-radius:8px}
+@media (max-width:700px){.taskrow{flex-wrap:wrap;height:auto}.inl{width:100%;margin-left:0}.inl select,.inl input{max-width:46vw}}

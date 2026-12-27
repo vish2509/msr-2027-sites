@@ -189,6 +189,46 @@ async function trackerAdd(env, tok, items, email) {
   return used;
 }
 
+
+// ---- New tasks are added to the " Area Milestones" tab (one row per task), below the last task. Nothing existing is changed.
+async function areaAdd(env, tok, items) {
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}`,
+    h = { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    TAB = ' Area Milestones';
+  const r0 = await fetch(`${base}/values/${encodeURIComponent(`'${TAB}'!B1:C4000`)}`, { headers: h });
+  if (!r0.ok) throw new Error('Area Milestones read failed (' + r0.status + ')');
+  const grid = (await r0.json()).values || [];
+  const have = new Set(grid.map((r) => norm(r[0]) + '|' + norm(r[1])));
+  let last = 1;
+  grid.forEach((r, i) => {
+    if (norm(r[1])) last = i + 1;
+  });
+  const map = { Pending: 'Pending', 'In progress': 'In Process', Done: 'Completed' };
+  const out = [];
+  let row = last;
+  for (const it of items) {
+    const task = clean(it.task, 300),
+      area = clean(it.area, 120);
+    if (!task || !area || have.has(norm(area) + '|' + norm(task))) continue;
+    row++;
+    const d = clean(it.end, 10).split('-'),
+      due = d.length === 3 ? `${+d[1]}/${+d[2]}/${d[0]}` : '';
+    out.push([
+      '', area, task, clean(it.owner, 120), '', '', '', due,
+      `=IF(NOT(ISNUMBER(H${row})), "", H${row} - TODAY())`,
+      clean(it.notes, 300), '', `=IF(NOT(ISNUMBER(K${row})), "", K${row} - TODAY())`,
+      map[it.status] || '',
+    ]);
+  }
+  if (!out.length) return [];
+  const rng = `'${TAB}'!A${last + 1}:M${last + out.length}`;
+  const r = await fetch(`${base}/values/${encodeURIComponent(rng)}?valueInputOption=USER_ENTERED`, {
+    method: 'PUT', headers: h, body: JSON.stringify({ range: rng, majorDimension: 'ROWS', values: out }),
+  });
+  if (!r.ok) throw new Error('Area Milestones write failed (' + r.status + ')');
+  return out;
+}
+
 async function onRequestPost({ request, env }) {
   const J = (o, s = 200) =>
     new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
@@ -227,12 +267,12 @@ async function onRequestPost({ request, env }) {
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
-  // A brand-new task is also added to the Tracker tab. The review row above is already saved either way.
+  // A brand-new task is also added to the Area Milestones tab. The review row above is already saved either way.
   let tracker = 0,
     trackerError = '';
   if (adds.length) {
     try {
-      tracker = (await trackerAdd(env, tok, adds, email)).length;
+      tracker = (await areaAdd(env, tok, adds)).length;
     } catch (x) {
       trackerError = String(x.message || x);
     }

@@ -447,11 +447,14 @@ function duePill(t) {
 const tick = (t) =>
   `<button ${act('tick', t.id)} class="tick ${openTask(t) ? '' : 'checked'}" aria-label="${openTask(t) ? 'Complete' : 'Reopen'} ${esc(t.t)}">${ic('Check', 13)}</button>`;
 function taskRow(t, detail = false) {
+  const ctl = `<div class="inl"><label>Status<select data-inl="s" data-id="${esc(t.id)}" aria-label="Status of ${esc(t.t)}">${statusList.map((x) => `<option ${x === t.s ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+ <label>Start<input type="date" max="9999-12-31" data-inl="start" data-id="${esc(t.id)}" value="${esc(t.start || '')}" aria-label="Start date of ${esc(t.t)}"></label>
+ <label>End<input type="date" max="9999-12-31" data-inl="due" data-id="${esc(t.id)}" value="${esc(t.due || '')}" aria-label="End date of ${esc(t.t)}"></label>
+ <label>Area<select data-inl="a" data-id="${esc(t.id)}" aria-label="Area of ${esc(t.t)}">${[...new Set([t.a, ...areas])].map((x) => `<option ${x === t.a ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>`;
   return `<div class="taskrow ${openTask(t) ? '' : 'finished'}">${tick(t)}
  <button class="tasktext" ${act('edit', t.id)} title="${esc(t.t)}"><strong>${esc(t.t)}</strong>
  <small>${esc(t.area)} <i>·</i> ${esc(t.o || 'Unassigned')}${detail ? ' · ' + esc(t.source) : ''}</small></button>
- ${detail ? `<button class="status" ${act('edit', t.id)}>${tag(t.s, { Done: 'green', Blocked: 'red', 'In progress': 'blue', Pending: 'amber' }[t.s])}</button>` : ''}
- <button ${act('edit', t.id)} aria-label="Set due date for ${esc(t.t)}">${duePill(t)}</button>
+ ${ctl}
  ${calLink(taskCal(t))}
  ${ib('taskMenu', 'Ellipsis', 'More actions for ' + t.t, t.id, 'overflow')}</div>`;
 }
@@ -719,6 +722,14 @@ function areaCards() {
       .join('') || empty('No matching areas')
   );
 }
+const areaMs = (a) => {
+  const k = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const l = ms.filter((m) => k(m.a) && (k(a).includes(k(m.a)) || k(m.a).includes(k(a))));
+  return `<div class="hd"><b>Monthly milestones for this area</b></div>${
+    l.map((m) => `<div class="lineItem"><span>${esc(m.t)}</span><small>${esc(m.m)} ${esc(m.y || '')} · ${m.done ? 'Done' : m.late ? 'Overdue' : 'Upcoming'}</small></div>`).join('') ||
+    '<p class="help">No monthly milestones are listed for this area in the sheet yet.</p>'
+  }`;
+};
 function timeline(a) {
   const end = S.timeline === 'event' ? D.event : add(today, +S.timeline),
     span = Math.max(1, delta(end)),
@@ -732,7 +743,7 @@ function timeline(a) {
         ['event', 'Until event'],
       ],
       S.timeline,
-    )}</select>${btn('area', 'View tasks', 'List', a)}</div><p class="help">Bars run from the start date to the deadline. Tasks without a start date show the last two weeks before the deadline.</p>
+    )}</select><span class="row">${btn('addArea', 'Add task', 'Plus', a)}${btn('area', 'View tasks', 'List', a)}</span></div>${areaMs(a)}<p class="help">Bars run from the start date to the deadline. Tasks without a start date show the last two weeks before the deadline.</p>
  <div class="lineItem"><small>${count(l.length, 'open task')}</small><small class="row between">${fmt(today)} <span>${fmt(end)}</span></small><small>Due date</small></div>
  ${
    l
@@ -1720,6 +1731,10 @@ const actions = {
   add: () => editor('', '', page === 'tasks' ? S.f.area : ''),
   addDay: (d) => editor('', d),
   edit: (v) => editor(v),
+  addArea: (a) => {
+    close();
+    editor('', '', a);
+  },
   taskMenu,
   tick: (id) => {
     close();
@@ -1927,6 +1942,21 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const { dataset: d, value: v, id, files } = e.target;
+  if (d.inl) {
+    const t = byId.get(d.id) || db.added.find((x) => x.id === d.id);
+    if (!t) return;
+    const nv = { start: t.start, due: t.due, [d.inl]: v };
+    if (nv.start && nv.due && nv.start > nv.due) {
+      toast('Start date must be on or before the end date');
+      render();
+      return;
+    }
+    const y = scrollY;
+    change(d.id, { [d.inl]: v }, d.inl === 'a' ? 'Area changed' : 'Updated');
+    render();
+    scrollTo(0, y);
+    return;
+  }
   if (d.filter) {
     S.f[d.filter] = v;
     S.f.page = 0;
