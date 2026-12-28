@@ -922,7 +922,7 @@ function registration() {
           .map((x) => `<tr><td>${esc(x.p)}</td><td>${x.y25 == null ? '–' : x.y25.toLocaleString('en-IN')}</td><td>${x.y26 == null ? '–' : x.y26.toLocaleString('en-IN')}</td><td><b>${x.y27.toLocaleString('en-IN')}</b></td><td>${x.y26 ? (x.y27 >= x.y26 ? '+' : '') + Math.round((1000 * (x.y27 - x.y26)) / x.y26) / 10 + '%' : '–'}</td><td>${x.y25 ? (x.y27 >= x.y25 ? '+' : '') + Math.round((1000 * (x.y27 - x.y25)) / x.y25) / 10 + '%' : '–'}</td><td>${x.f25 == null ? '–' : x.f25.toLocaleString('en-IN')}</td><td>${x.f26 == null ? '–' : x.f26.toLocaleString('en-IN')}</td></tr>`)
           .join('')}</tbody></table></details><p class="help">2025 and 2026 come from the baselines in the analysis sheet. MSR counts every seating category. Revenue is on the separate revenue dashboard.</p></section>`
       : '') +
-    `<div class="grid2">${trendChart('MSR: registrations coming in', T.msr, [{ k: 'y27', n: '2027', c: 'var(--accent)', w: 3 }, { k: 'y26', n: '2026 (79d is an estimate; plotted to 79 days)', c: '#c9892b' }, { k: 'y25', n: '2025', c: '#9a98aa' }], 'Cumulative total by days before the event.')}
+    `<div class="grid2">${trendChart('MSR: registrations coming in', T.msr, [{ k: 'y27', n: '2027', c: 'var(--accent)', w: 3 }, { k: 'y26', n: '2026 (79d is an estimate)', c: '#c9892b' }, { k: 'y25', n: '2025', c: '#9a98aa' }], 'Cumulative total by days before the event. 2025 and 2026 stop at their last recorded day.')}
  ${cmpTable('MSR by river, same point in each year', T.cmp_msr, [['y25', '2025'], ['y26', '2026 est.'], ['y27', '2027']], '2026 values at 79 days are estimates; the 2025 river mapping is by row position in the source report.')}</div>` +
     `<div class="grid2">${bars(Object.entries(D.cnt.GOY), D.cap, `Seats filled · ${r.goy} of ${X.cap_total.max.toLocaleString('en-IN')} (${Math.round((100 * r.goy) / X.cap_total.max * 10) / 10}%), including ${X.cap_total.parked} parked`, 'GOY in person by category')}
  <div class="column">${cmpTable('GOY: this year against last year', T.cmp_goy, [['y26', '2026 est.'], ['y27', '2027']])}
@@ -2062,7 +2062,7 @@ async function start() {
         D.cnt = { MSR: live.cnt.MSR, GOY: live.cnt.GOY };
         D.cap = live.cap;
         D.online = { ...D.online, series: live.online.series, proj: live.online.proj };
-        D.trend = { ...D.trend, cmp_msr: live.cmp_msr, cmp_goy: live.cmp_goy, msr_days: live.days, goy_days: live.days };
+        D.trend = { ...D.trend, cmp_msr: live.cmp_msr, cmp_goy: live.cmp_goy, msr: live.trend_msr || D.trend.msr, msr_days: live.days, goy_days: live.days };
         D.regx = { ...D.regx, cap: live.regx.cap, cap_total: live.regx.cap_total, io: live.regx.io, vol: { ...D.regx.vol, prev: D.regx.vol.n === live.regx.volN ? D.regx.vol.prev : D.regx.vol.n, prev_asof: D.regx.vol.n === live.regx.volN ? D.regx.vol.prev_asof : D.reg_asof, n: live.regx.volN ?? D.regx.vol.n } };
         if (live.asof) D.reg_asof = D.msr_asof = live.asof;
         if (live.cmpr?.length) D.cmpr = live.cmpr;

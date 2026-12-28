@@ -836,6 +836,13 @@ export function liveOverlay(S) {
   const vi = V.findIndex((r) => r[0] === 'Total Confirmed (incl. Attended)');
   if (vi >= 0) volN = NUM(V[vi + 1][0]);
   else { const q = V.findIndex((r) => r && r[0] === '2027 Confirmed'); if (q >= 0) volN = NUM(V[q + 1][0]); }
+  let trend_msr = null;
+  const th = R.findIndex((r) => r && r[0] === 'Days Before MSR' && r[3] === '2027 MSR');
+  if (th >= 0) {
+    const t = { days: [], y25: [], y26: [], y27: [] };
+    for (j = th + 1; R[j] && /^\d+$/.test(R[j][0] || ''); j++) { t.days.push(+R[j][0]); t.y25.push(NUM(R[j][1])); t.y26.push(NUM(R[j][2])); t.y27.push(NUM(R[j][3])); }
+    if (t.days.length > 1 && ['y25', 'y26', 'y27'].every((q) => t[q].some((v) => v != null))) trend_msr = t;
+  }
   const am = JSON.stringify(SU).match(/As of (\d{1,2}) (\w{3}) (\d{4})/);
   const asof = am ? `${am[3]}-${MON[am[2]]}-${am[1].padStart(2, '0')}` : null;
   const msrCnt = Object.fromEntries(Object.entries(cm).map(([n, v]) => [n, v.y27]).sort((a, b) => b[1] - a[1]));
@@ -846,7 +853,7 @@ export function liveOverlay(S) {
     online: { series, proj: { same: sc[0], spike: sc[1], higher: sc[2] } },
     cmp_msr: Object.fromEntries(Object.entries(cm).map(([n, v]) => [n, { y25: v.y25, y26: v.y26, y27: v.y27 }])),
     cmpr: compareRegs(S, isoMinus(base), { msr: msr.y27, goy: goyT.y27, online: series.length ? series[series.length - 1][1] : null, vol: volN, oi, vi: vInfo, base: base !== days ? base : null }),
-    cmp_goy: gc, days, regx: { cap, cap_total, io, volN },
+    cmp_goy: gc, trend_msr, days, regx: { cap, cap_total, io, volN },
   };
 }
 let liveCache = { t: 0, body: null };
