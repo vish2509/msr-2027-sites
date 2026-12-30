@@ -2044,9 +2044,9 @@ function checkDate() {
 }
 async function start() {
   if (!isFile) {
-    const read = async (url) => {
+    const read = async (url, ms = 5000) => {
       try {
-        const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ms) });
         if (r.ok) return await r.json();
       } catch {
         return null;
@@ -2055,22 +2055,45 @@ async function start() {
     const [data, status] = await Promise.all([read('data.json'), read('/api/status')]);
     if (data?.area && data?.tracker && data?.milestones && data?.event) D = data;
     else toast('Data file unavailable. Showing the bundled snapshot.');
-    const live = await read('/api/live');
-    if (live?.configured && live.reg?.msr) {
-      try {
-        D.reg = { ...D.reg, ...Object.fromEntries(Object.entries(live.reg).filter(([, v]) => v != null)) };
-        D.cnt = { MSR: live.cnt.MSR, GOY: live.cnt.GOY };
-        D.cap = live.cap;
-        D.online = { ...D.online, series: live.online.series, proj: live.online.proj };
-        D.trend = { ...D.trend, cmp_msr: live.cmp_msr, cmp_goy: live.cmp_goy, msr: live.trend_msr || D.trend.msr, msr_days: live.days, goy_days: live.days };
-        D.regx = { ...D.regx, cap: live.regx.cap, cap_total: live.regx.cap_total, io: live.regx.io, vol: { ...D.regx.vol, prev: D.regx.vol.n === live.regx.volN ? D.regx.vol.prev : D.regx.vol.n, prev_asof: D.regx.vol.n === live.regx.volN ? D.regx.vol.prev_asof : D.reg_asof, n: live.regx.volN ?? D.regx.vol.n } };
-        if (live.asof) D.reg_asof = D.msr_asof = live.asof;
-        if (live.cmpr?.length) D.cmpr = live.cmpr;
-        D.live = true;
-      } catch {
-        /* keep the bundled snapshot */
+    const loadLive = async () => {
+      const live = await read('/api/live', 15000);
+      if (live?.configured && live.reg?.msr) {
+        try {
+          D.reg = { ...D.reg, ...Object.fromEntries(Object.entries(live.reg).filter(([, v]) => v != null)) };
+          D.cnt = { MSR: live.cnt.MSR, GOY: live.cnt.GOY };
+          D.cap = live.cap;
+          D.online = { ...D.online, series: live.online.series, proj: live.online.proj };
+          D.trend = { ...D.trend, cmp_msr: live.cmp_msr, cmp_goy: live.cmp_goy, msr: live.trend_msr || D.trend.msr, msr_days: live.days, goy_days: live.days };
+          D.regx = { ...D.regx, cap: live.regx.cap, cap_total: live.regx.cap_total, io: live.regx.io, vol: { ...D.regx.vol, prev: D.regx.vol.n === live.regx.volN ? D.regx.vol.prev : D.regx.vol.n, prev_asof: D.regx.vol.n === live.regx.volN ? D.regx.vol.prev_asof : D.reg_asof, n: live.regx.volN ?? D.regx.vol.n } };
+          if (live.asof) D.reg_asof = D.msr_asof = live.asof;
+          if (live.cmpr?.length) D.cmpr = live.cmpr;
+          D.live = true;
+          return true;
+        } catch {
+          /* keep the bundled snapshot */
+        }
       }
-    }
+      return false;
+    };
+    await loadLive();
+    // Registrations refresh while the page stays open, and when someone comes back to the tab.
+    let liveAt = Date.now(), liveBusy = false;
+    const refreshLive = async (gap) => {
+      if (!ready || document.hidden || liveBusy || Date.now() - liveAt < gap) return;
+      liveBusy = true;
+      try {
+        if (!(await loadLive())) return;
+        liveAt = Date.now();
+        compute();
+        if (!modal.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) render();
+      } finally {
+        liveBusy = false;
+      }
+    };
+    setInterval(() => refreshLive(290000), 60000);
+    document.addEventListener('visibilitychange', () => refreshLive(60000));
+    window.addEventListener('focus', () => refreshLive(60000));
+    window.addEventListener('pageshow', () => refreshLive(60000));
     server = status?.configured === true;
     if (server) loadPerms();
     if (server) {
