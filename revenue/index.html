@@ -12,11 +12,63 @@ table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;text-align:righ
 tfoot td{font-weight:700;border-bottom:0}.bar{height:8px;background:#1c2742;border-radius:6px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--gold)}
 .note{color:var(--mut);font-size:12.5px;margin-top:10px}.wrap{overflow-x:auto}
 .yyttl{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}.yyttl h2{margin:0}.daypill{display:inline-flex;flex-direction:column;align-items:flex-end;background:#7c4ddb;color:#fff;padding:8px 16px;border-radius:12px;line-height:1.2}.daypill b{font-size:18px}.daypill small{font-size:12.5px;color:#fff!important;opacity:.95}
+.pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}.pc h3{margin:0;font-size:15px}.pc .big{margin:2px 0 0}.pr{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:5px 0;border-top:1px solid var(--line)}.pr span{color:var(--mut)}.pr b{text-align:right}.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:8px;margin:6px 0 8px}.tag.good{background:#17382c}.tag.bad{background:#43212a}.pc svg{display:block;width:100%;height:auto;margin:8px 0 2px}@media(max-width:520px){.tight th,.tight td{padding:7px 5px;font-size:13px}}
 </style></head><body><div class="w">
 <div class="eyebrow">Mahashivratri 2027 · Leadership</div><h1>Revenue dashboard</h1>
 <div class="sub" id="sub"></div><div id="m"></div></div>
 <script>
-fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(D=>{
+// Prediction: how each program could finish, from the way 2025 and 2026 sold day by day. Pattern, seat limits and targets are in plan.json.
+function forecast(D,P){
+  const d=Math.max(0,Math.min(P.start,D.days)),row=x=>P.pattern[P.start-x],end=P.pattern[P.pattern.length-1];
+  const sh=(x,c)=>row(x)[c]/end[c],mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
+  const mk=(name,now,rev,est,c)=>{ // est: list of [count, revenue]
+    const n=est.map(e=>e[0]),r=est.map(e=>e[1]),s0=(sh(d,c)+sh(d,c+1))/2,k=mean(n);
+    const at=x=>s0>=1?now:now+(k-now)*(((sh(x,c)+sh(x,c+1))/2-s0)/(1-s0));
+    return {name,now,rev,n:[Math.min(...n),k,Math.max(...n)],r:[Math.min(...r),mean(r),Math.max(...r)],at,d,t:P.targets.find(t=>t[0]===name),tc:P.counts[name]};
+  };
+  // Seating, category by category, never above the seats available
+  const cat=D.msr.map(([n,fee,,,cur])=>{const cap=P.seatcap[n],L=P.seat26[n],lim=v=>Math.max(cur,Math.min(cap,v));
+    return {n,fee,cur,cap,e:[lim(cur+L*(1-sh(d,1))),lim(cur/sh(d,0)),lim(cur/sh(d,1))]};});
+  const seat=mk('MSR seating pass',cat.reduce((s,x)=>s+x.cur,0),cat.reduce((s,x)=>s+x.cur*x.fee,0),[0,1,2].map(i=>[cat.reduce((s,x)=>s+x.e[i],0),cat.reduce((s,x)=>s+x.e[i]*x.fee,0)]),0);
+  seat.cat=cat.map(x=>({...x,k:mean(x.e)}));
+  const gn=D.goy.reduce((s,x)=>s+x[3],0),gr=D.goy.reduce((s,x)=>s+x[3]*x[1],0),cn=D.goy.reduce((s,x)=>s+x[4],0),cr=D.goy.reduce((s,x)=>s+x[4]*x[1],0);
+  const lg=(n,r)=>[Math.min(cn,n),Math.min(cr,r)];
+  const goy=mk('GOY in person',gn,gr,[lg(gn+P.goy26.n*(1-sh(d,3)),gr+P.goy26.rev*(1-sh(d,3))),lg(gn/sh(d,2),gr/sh(d,2)),lg(gn/sh(d,3),gr/sh(d,3))],2);
+  const on=D.online.n27,fee=D.online.fee,e=[on+end[5]*(1-sh(d,5)),on/sh(d,4)];
+  if(sh(d,5)>=.03)e.push(on/sh(d,5)); // 2026 opened 66 days before MSR, so its share means nothing before a few weeks have passed
+  const india=mk('GOY online',on,on*fee,e.map(n=>[n,n*fee]),4),rest=1-(sh(d,4)+sh(d,5))/2,O={n:P.online_other.n*rest,rev:P.online_other.rev*rest}; // other regions: only what last year would still have brought from today
+  const online={...india,india,n:[india.n[0],india.n[1]+O.n,india.n[2]+O.n],r:[india.r[0],india.r[1]+O.rev,india.r[2]+O.rev]};
+  return {d,seat,goy,online,other:O};
+}
+function predict(D,P,{f,inr}){
+  if(!P||!P.pattern||!(D.days>=0))return '';
+  let F;try{F=forecast(D,P)}catch(e){return ''}
+  const R=n=>f(n>=1000?Math.round(n/50)*50:n>=100?Math.round(n/10)*10:n),left=Math.max(1,F.d);
+  const day=x=>{const t=new Date(D.event+'T00:00:00');t.setDate(t.getDate()-x);return t.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+  const chart=(p,tgt)=>{const W=300,H=130,l=6,r=6,t=16,b=18,mx=Math.max(tgt,p.n[2])*1.05||1,X=x=>l+(F.d-x)/(F.d||1)*(W-l-r),Y=v=>t+(1-v/mx)*(H-t-b);
+    const xs=[];for(let x=F.d;x>=0;x--)xs.push(x);
+    const path=k=>xs.map(x=>{const g=p.n[1]>p.now?(p.at(x)-p.now)/(p.n[1]-p.now):0;return X(x).toFixed(1)+','+Y(p.now+(k-p.now)*g).toFixed(1)});
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${p.name}: predicted registrations to ${day(0)}"><polygon points="${path(p.n[2]).concat(path(p.n[0]).reverse()).join(' ')}" fill="#6aa8ff" opacity=".18"/><polyline points="${path(p.n[1]).join(' ')}" fill="none" stroke="#6aa8ff" stroke-width="2.5"/><line x1="${l}" x2="${W-r}" y1="${Y(tgt)}" y2="${Y(tgt)}" stroke="#e8b44c" stroke-dasharray="5 4"/><text x="${l}" y="${Y(tgt)-4}" font-size="10.5" fill="#e8b44c">Plan A ${f(tgt)}</text><text x="${l}" y="${H-5}" font-size="10.5" fill="#93a0ba">${day(F.d)}</text><text x="${W-r}" y="${H-5}" text-anchor="end" font-size="10.5" fill="#93a0ba">${day(0)}</text></svg>`};
+  const card=(p,src,extra)=>{const A=p.t[2],B=p.t[3],k=p.r[1],ok=k>=A?'good':'bad',msg=k>=A?'Likely to reach Plan A':k>=B?'Reaches Plan B, short of Plan A by '+inr(A-k):'Short of Plan A by '+inr(A-k);
+    const row=(a,b)=>`<div class="pr"><span>${a}</span><b>${b}</b></div>`,need=p.tc.map(c=>Math.ceil(Math.max(0,c-p.now)/left));
+    return `<div class="card pc"><h3>${p.name}</h3><div class="lbl" style="margin-top:8px">Likely finish</div><div class="big gold">${inr(k)}</div><span class="tag ${ok}">${msg}</span>${chart(src,p.tc[0])}<div class="lbl" style="margin-bottom:6px">${extra}</div>`+
+      row('So far',f(p.now)+' · '+inr(p.rev))+row('Likely registrations',R(p.n[1]))+row('Range',inr(p.r[0])+' to '+inr(p.r[2]))+row('Target',A===B?inr(A):inr(A)+' (A) · '+inr(B)+' (B)')+row('Needed per day for target',need[0]===need[1]?f(need[0]):f(need[0])+' (A) · '+f(need[1])+' (B)')+`</div>`};
+  const pill=`<span class="daypill"><b>${D.days} days before MSR</b><small>${D.asof}</small></span>`;
+  const onl={...F.online,at:x=>{const g=F.online.india;return F.online.now+(F.online.n[1]-F.online.now)*(g.n[1]>g.now?(g.at(x)-g.now)/(g.n[1]-g.now):0)}};
+  const all=[F.seat,F.goy,F.online],S=i=>all.reduce((s,p)=>s+p.r[i],0),TA=all.reduce((s,p)=>s+p.t[2],0),TB=all.reduce((s,p)=>s+p.t[3],0);
+  let h=`<div class="yyttl"><h2>Prediction: where we are likely to finish</h2>${pill}</div><div class="pg">`+
+    card(F.seat,F.seat,'Blue: likely path and range. Paid passes only.')+card(onl,onl,'Blue: likely path and range. All regions.')+card(F.goy,F.goy,'Blue: likely path and range.')+`</div>`+
+    `<div class="card" style="margin-top:12px"><div class="lbl">All three programs together</div><div class="big gold">${inr(S(1))}</div><div class="lbl">Likely finish. Target is ${inr(TA)} for Plan A and ${inr(TB)} for Plan B, so ${S(1)>=TA?'both are in reach':S(1)>=TB?'Plan B is in reach':'the gap is '+inr(TA-S(1))+' for Plan A and '+inr(TB-S(1))+' for Plan B'}.</div></div>`+
+    `<div class="note">Based on how 2025 and 2026 sold from this day on; seat limits are respected and it updates with every new count. GOY online assumes overseas, US and China open and sell from now on as they did last year (${inr(F.other.rev)}); India alone is likely to bring ${inr(F.online.india.r[1])}, and the low end of the range is India alone. These are estimates, not promises.</div>`;
+  const pts=[...new Set([49,35,21,14,7,0].filter(x=>x<F.d))];
+  if(pts.length)h+=`<div class="yyttl"><h2>Predicted registrations by date</h2>${pill}</div><div class="card wrap"><table class="tight"><thead><tr><th>By<th>Seating pass<th>GOY online<th>GOY in person</tr></thead><tbody><tr><td>Now<td>${f(F.seat.now)}<td>${f(F.online.now)}<td>${f(F.goy.now)}</tr>`+pts.map(x=>`<tr><td>${day(x)}<td>${R(F.seat.at(x))}<td>${R(onl.at(x))}<td>${R(F.goy.at(x))}</tr>`).join('')+`</tbody></table><div class="note">If actual counts fall below these, the finish will be lower too.</div></div>`;
+  h+=`<div class="yyttl"><h2>Seating pass prediction by category</h2>${pill}</div><div class="card wrap"><table class="tight"><thead><tr><th>Category<th>Now<th>Likely<th>Seats<th>Likely revenue</tr></thead><tbody>`+F.seat.cat.map(x=>`<tr><td>${x.n}<td>${f(x.cur)}<td><b>${R(x.k)}</b><td>${f(x.cap)}<td>${inr(x.k*x.fee)}</tr>`).join('')+`</tbody><tfoot><tr><td>Total<td>${f(F.seat.now)}<td>${R(F.seat.n[1])}<td>${f(F.seat.cat.reduce((s,x)=>s+x.cap,0))}<td>${inr(F.seat.r[1])}</tr></tfoot></table></div>`;
+  const T=P.targets,sum=i=>T.reduce((s,t)=>s+(t[i]||0),0),v=x=>x==null?'–':(x/1e7).toFixed(2);
+  h+=`<h2>Targets for this year (₹ crore)</h2><div class="card wrap"><table class="tight"><thead><tr><th>Source<th>2026 actual<th>Plan A<th>Plan B</tr></thead><tbody>`+T.map(t=>`<tr><td>${t[0]}<td>${v(t[1])}<td>${v(t[2])}<td>${v(t[3])}</tr>`).join('')+`</tbody><tfoot><tr><td>Total<td>${v(sum(1))}<td>${v(sum(2))}<td>${v(sum(3))}</tr></tfoot></table><div class="note">Ratham and Shivanga + Adiyogi Abhishekam are split equally until their targets are decided.</div></div>`;
+  return h;
+}
+
+Promise.all([fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()),fetch('plan.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([D,P])=>{
 const f=n=>Math.round(n).toLocaleString('en-IN'),inr=n=>n>=1e7?'₹'+(n/1e7).toFixed(2)+' cr':n>=1e5?'₹'+(n/1e5).toFixed(1)+' lakh':'₹'+f(n);
 const pc=(a,b)=>b?((a-b)/b*100).toFixed(1).replace(/^(?=\d)/,'+')+'%':'new',cl=(a,b)=>a>=b?'good':'bad';
 const rv=(rows,ci)=>rows.reduce((s,x)=>s+x[ci]*x[1],0);
@@ -27,10 +79,11 @@ const card=(l,v,s,c)=>`<div class="card"><div class="lbl">${l}</div><div class="
 const LY=Object.fromEntries(D.ly.src.map(x=>[x[0],x])),F26={m:LY['MSR seating pass'][2],g:LY['GOY in person'][2],o:LY['GOY online'][2]},lyT=F26.m+F26.g+F26.o;
 let h=`<h2>Raised so far</h2><div class="grid">`+
 card('Total (three programs)',inr(tot),'MSR seating + GOY in person + GOY online','gold')+
-card('MSR seating pass',inr(mS),`<span class="${cl(mS,mS6)}">${pc(mS,mS6)}</span> vs 2026 at this point (${inr(mS6)})`)+
-card('GOY in person',inr(gG),`<span class="${cl(gG,gG6)}">${pc(gG,gG6)}</span> vs 2026 at this point (${inr(gG6)})`)+
+card('MSR seating pass',inr(mS),`<span class="${cl(mS,mS6)}">${pc(mS,mS6)}</span> vs 2026 at 79 days (est. ${inr(mS6)})`)+
+card('GOY in person',inr(gG),`<span class="${cl(gG,gG6)}">${pc(gG,gG6)}</span> vs 2026 at 79 days (est. ${inr(gG6)})`)+
 card('GOY online',inr(oN),`${D.online.n27} registrations at ₹${f(D.online.fee)}`)+`</div>
 <div class="note">Last year's final for the same three programs: ${inr(lyT)} (MSR ${inr(F26.m)}, GOY in person ${inr(F26.g)}, GOY online ${inr(F26.o)}).</div><div class="note">MSR seating revenue covers the seven priced river categories only. Tamiraparani has ${f(D.tami)} more registrations but no fee has been given, so it is not counted in the revenue.</div>`;
+h+=predict(D,P,{f,inr,mS,gG,oN});
 const m25=rv(D.msr,2),CM=D.cmpr||[],CMX=CM[0],EARLY=CMX&&CMX.at&&CMX.at!==D.days?`2027 is as of ${D.asof} (${D.days} days before the event). 2025 and 2026 are their latest recorded counts, at ${CMX.at} days before their own event, so the comparison slightly understates 2027.`:`All three years are compared on the same date (${D.asof}, about ${D.days} days before the event).`;
 if(CM.length){h+=`<div class="yyttl"><h2>Same date, three years: registrations</h2><span class="daypill"><b>${D.days} days before MSR</b><small>${D.asof}${CMX&&CMX.at&&CMX.at!==D.days?' · earlier years at '+CMX.at+' days':''}</small></span></div><div class="card wrap"><table><thead><tr><th>Program<th>2025<th>2026<th>2027<th>vs 2026<th>vs 2025<th>2025 final<th>2026 final</tr></thead><tbody>`+
 CM.map(x=>`<tr><td>${x.p}<td>${x.y25==null?'–':f(x.y25)}<td>${x.y26==null?'–':f(x.y26)}<td><b>${f(x.y27)}</b><td class="${cl(x.y27,x.y26)}">${x.y26?pc(x.y27,x.y26):'–'}<td class="${cl(x.y27,x.y25)}">${x.y25?pc(x.y27,x.y25):'–'}<td>${x.f25==null?'–':f(x.f25)}<td>${x.f26==null?'–':f(x.f26)}</tr>`).join('')+
@@ -61,10 +114,6 @@ D.goy.map(x=>`<tr><td>${x[0]}<td>${inr(x[1])}<td>${x[2]}<td><b>${x[3]}</b><td>${
 `</tbody><tfoot><tr><td>Total<td><td>${D.goy.reduce((s,x)=>s+x[2],0)}<td>${D.goy.reduce((s,x)=>s+x[3],0)}<td>${D.goy.reduce((s,x)=>s+x[4],0)}<td>${inr(gG)}<td>${inr(gC)}</tr></tfoot></table></div>
 <div class="note">${(gG/gC*100).toFixed(1)}% of the sold-out ceiling is booked. Kedarnath and Tungnath are the largest seat pools; Madhyamaheshwar carries most of the value per seat.</div>`;
 
-const sc=[0,1,2].map(i=>{const m=F26.m*D.scen.msr[i][1],g=[F26.g,(F26.g+gC)/2,gC][i],o=D.scen.online[i][1];return {n:['Conservative','Base','Best case'][i],m,g,o,t:m+g}});
-h+=`<h2>Projected finish</h2><div class="card wrap"><table><thead><tr><th>Scenario<th>MSR seating<th>GOY in person<th>Total MSR + GOY in person<th>vs 2026 final<th>GOY online (India), separate</tr></thead><tbody>`+
-sc.map(s=>`<tr><td>${s.n}<td>${inr(s.m)}<td>${inr(s.g)}<td><b>${inr(s.t)}</b><td class="${cl(s.t,F26.m+F26.g)}">${pc(s.t,F26.m+F26.g)}<td>${inr(s.o)}</tr>`).join('')+
-`</tbody></table><div class="note">Assumptions: MSR seating ends at 1.25× / 1.6× / 2.0× of last year's final; GOY in person ends flat on last year / halfway to a full house / sold out; GOY online is shown separately, because only 41 India registrations are in so far against 7,373 India registrations last year; it uses the growth cases (same pace, +5%, +10% a week). These are planning scenarios, not forecasts.</div></div>`;
 h+=`<h2>Last year at a glance (all sources)</h2><div class="card wrap"><table><thead><tr><th>Source<th>2025 final<th>2026 final<th>Change</tr></thead><tbody>`+
 D.ly.src.map(x=>`<tr><td>${x[0]}<td>${x[1]==null?'–':inr(x[1])}<td><b>${inr(x[2])}</b><td class="${x[1]==null?'':cl(x[2],x[1])}">${x[1]==null?'new':pc(x[2],x[1])}</tr>`).join('')+
 `</tbody><tfoot><tr><td>Total<td>${inr(D.ly.src.reduce((s,x)=>s+(x[1]||0),0))}<td>${inr(D.ly.src.reduce((s,x)=>s+x[2],0))}<td></tr></tfoot></table><div class="note">2026 target was ${inr(D.ly.target26)}; the actual came in at ${inr(D.ly.src.reduce((s,x)=>s+x[2],0))}. Source: MSR Revenue Projection – 2026.</div></div>
