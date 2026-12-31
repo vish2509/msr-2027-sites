@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: POST /api/update
-// Appends coordinator updates (status / start / end per task) as NEW rows in the "Coordinator Updates" tab of the Execution Sheet.
-// It never edits or deletes existing rows or other tabs. Needs Cloudflare Access in front (it refuses requests without a signed-in email).
+// Saves task changes into the task's own row of the Execution Sheet and logs each one in the "Coordinator Updates" tab. It never deletes rows.
+// Needs Cloudflare Access in front (it refuses requests without a signed-in email).
 const HEAD_UPD = [
   'Received (IST)',
   'Submitted by (email)',
@@ -215,9 +215,9 @@ async function areaAdd(env, tok, items) {
     const d = clean(it.end, 10).split('-'),
       due = d.length === 3 ? `${+d[1]}/${+d[2]}/${d[0]}` : '';
     out.push([
-      '', area, task, clean(it.owner, 120), '', '', '', due,
+      '', lit(area), lit(task), lit(clean(it.owner, 120)), '', '', '', due,
       `=IF(NOT(ISNUMBER(H${row})), "", H${row} - TODAY())`,
-      clean(it.notes, 300), '', `=IF(NOT(ISNUMBER(K${row})), "", K${row} - TODAY())`,
+      lit(clean(it.notes, 1600)), '', `=IF(NOT(ISNUMBER(K${row})), "", K${row} - TODAY())`,
       map[it.status] || '',
     ]);
   }
@@ -230,55 +230,183 @@ async function areaAdd(env, tok, items) {
   return out;
 }
 
+// ---- Kala is where people work; the Execution Sheet is its database. A saved change is written into the task's own row
+// (Area Milestones or Tracker), and "Coordinator Updates" keeps who changed what, with the old value.
+const AREA_TAB = ' Area Milestones';
+const NO_AREA = 'No area set';
+const TO_AREA = { 'Not started': '', Pending: 'Pending', 'In progress': 'In Process', Blocked: 'Pending', Done: 'Completed' };
+const TO_TRACK = { 'Not started': 'Pending', Pending: 'Pending', 'In progress': 'Pending', Blocked: 'Pending', Done: 'Done' };
+const FROM_SHEET = { completed: 'Done', done: 'Done', 'in process': 'In progress', 'in progress': 'In progress', pending: 'Pending', 'not started': 'Not started' };
+const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+// Text typed by people is stored as text, never run as a formula.
+const lit = (v) => (/^[=+\-@']/.test(v) ? "'" + v : v);
+const cell = (r, i) => (i < 0 ? '' : String((r || [])[i] ?? '').trim());
+const hidden = (v) => /\d[\d\s-]{8,}\d|₹|\brs\.?\s*\d|\blakhs?\b|\bcrores?\b/i.test(v); // phone numbers and amounts never go to the page
+function heads(row, want) {
+  const h = (row || []).map(norm), c = {};
+  for (const [k, names] of Object.entries(want)) c[k] = h.findIndex((x) => names.includes(x));
+  return c;
+}
+const areaCols = (row) => {
+  const c = heads(row, { a: ['area'], t: ['task'], o: ['task owner'], due: ['due date (static)'], n: ['remarks'], rev: ['revised date'], s: ['status'], end: ['actual end date'], dash: ['status (for dashboard)'] });
+  if ([c.a, c.t, c.o, c.due, c.rev, c.s].some((x) => x < 0)) throw new Error('Area Milestones headings changed');
+  return c;
+};
+const trackCols = (row) => {
+  const c = heads(row, { a: ['area'], t: ['action item'], o: ['owner'], due: ['planned end date'], s: ['status'], n: ['remarks'] });
+  if ([c.a, c.t, c.o, c.due, c.s].some((x) => x < 0)) throw new Error('Tracker headings changed');
+  return c;
+};
+function readTask(src, c, r) {
+  const st = src === 'Area' ? cell(r, c.s) || (FROM_SHEET[norm(cell(r, c.dash))] ? cell(r, c.dash) : '') : cell(r, c.s);
+  const note = cell(r, c.n).replace(/\s+/g, ' ');
+  return {
+    a: cell(r, c.a) || NO_AREA,
+    t: cell(r, c.t).replace(/\s+/g, ' '),
+    o: cell(r, c.o).replace(/\s+/g, ' '),
+    due: src === 'Area' ? parseDue(cell(r, c.rev)) || parseDue(cell(r, c.due)) : parseDue(cell(r, c.due)),
+    s: FROM_SHEET[norm(st)] || (src === 'Area' ? 'Not started' : 'Pending'),
+    n: hidden(note) ? '' : note,
+  };
+}
+async function sheetGet(env, tok, ranges, extra = '') {
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values:batchGet?majorDimension=ROWS${extra}${ranges.map((x) => '&ranges=' + encodeURIComponent(x)).join('')}`, { headers: { Authorization: 'Bearer ' + tok } });
+  if (!r.ok) throw new Error('Google read ' + r.status);
+  return (await r.json()).valueRanges.map((v) => v.values || []);
+}
+async function sheetPut(env, tok, data) {
+  if (!data.length) return;
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values:batchUpdate`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data }),
+  });
+  if (!r.ok) throw new Error('Sheet write failed (' + r.status + ')');
+}
+// Finds the one row a change belongs to: the row Kala showed if it still holds that task, otherwise a unique match on area + task.
+function findRow(rows, c, was, hint) {
+  const same = (r) => r && norm(cell(r, c.a) || NO_AREA) === norm(was.area) && norm(cell(r, c.t)) === norm(was.task);
+  if (hint > 1 && same(rows[hint - 1])) return hint;
+  const hits = [];
+  rows.forEach((r, i) => i > 0 && same(r) && hits.push(i + 1));
+  return hits.length === 1 ? hits[0] : hits.length ? -1 : 0;
+}
+async function applyChanges(env, tok, list) {
+  const [A, T] = await sheetGet(env, tok, [`'${AREA_TAB}'!A1:Q4000`, "'Tracker'!A1:N4000"]);
+  const tabs = { Area: [AREA_TAB, A, areaCols(A[0])], Tracker: ['Tracker', T, trackCols(T[0])] };
+  const data = [], out = [];
+  for (const x of list) {
+    let src = x.src, row = 0;
+    if (tabs[src]) row = findRow(tabs[src][1], tabs[src][2], x.was, x.row);
+    else {
+      const ra = findRow(A, tabs.Area[2], x.was, 0), rt = findRow(T, tabs.Tracker[2], x.was, 0);
+      if (ra && rt) row = -1;
+      else (src = ra ? 'Area' : 'Tracker'), (row = ra || rt);
+    }
+    if (row < 1) { out.push({ ok: false, why: row < 0 ? 'this task is listed more than once in the sheet' : 'this task is no longer in the sheet; refresh the page' }); continue; }
+    const [tab, rows, c] = tabs[src], now = readTask(src, c, rows[row - 1]), did = [];
+    const put = (i, v) => i >= 0 && data.push({ range: `'${tab}'!${colLetter(i)}${row}`, values: [[v]] });
+    const raw = rows[row - 1];
+    if (x.set.status !== undefined && x.set.status !== now.s) {
+      const v = (src === 'Area' ? TO_AREA : TO_TRACK)[x.set.status];
+      put(c.s, v);
+      if (src === 'Area' && c.dash >= 0 && !v && FROM_SHEET[norm(cell(raw, c.dash))] === 'Done') put(c.dash, 'Pending');
+      if (src === 'Area' && x.set.status === 'Done' && !cell(raw, c.end)) put(c.end, istToday());
+      if (src === 'Area' && now.s === 'Done') put(c.end, '');
+      did.push(`status ${now.s} > ${x.set.status}`);
+    }
+    if (x.set.end && x.set.end !== now.due) {
+      if (src === 'Area') {
+        // The first due date stays as planned; a changed date goes into "Revised Date".
+        if (cell(raw, c.due)) {
+          put(c.rev, x.set.end);
+          if (!cell(raw, c.rev + 1) && norm((rows[0] || [])[c.rev + 1]).startsWith('days rema')) put(c.rev + 1, `=IF(NOT(ISNUMBER(${colLetter(c.rev)}${row})), "", ${colLetter(c.rev)}${row} - TODAY())`);
+        } else put(c.due, x.set.end);
+      } else put(c.due, x.set.end);
+      did.push(`due ${now.due || 'none'} > ${x.set.end}`);
+    }
+    if (x.set.owner !== undefined && norm(x.set.owner) !== norm(now.o)) { put(c.o, lit(x.set.owner)); did.push(`owner ${now.o || 'none'} > ${x.set.owner || 'none'}`); }
+    if (x.set.area && norm(x.set.area) !== norm(now.a)) { put(c.a, lit(x.set.area)); did.push(`area ${now.a} > ${x.set.area}`); }
+    if (x.set.task && norm(x.set.task) !== norm(now.t)) { put(c.t, lit(x.set.task)); did.push(`task name was "${now.t}"`); }
+    if (x.set.notes !== undefined && x.set.notes !== now.n) {
+      const old = cell(raw, c.n);
+      // Remarks the page could not show, or that changed meanwhile, are kept and the new note is added after them.
+      if (old && (now.n !== (x.was.notes || '') || !now.n)) { if (x.set.notes) put(c.n, lit(old + ' | ' + x.set.notes)); }
+      else put(c.n, lit(x.set.notes));
+      did.push('remarks were: ' + (old.slice(0, 300) || 'empty'));
+    }
+    out.push({ ok: true, src, row, did });
+  }
+  await sheetPut(env, tok, data);
+  return out;
+}
+
 async function onRequestPost({ request, env }) {
-  const J = (o, s = 200) =>
-    new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
-  const email = request.headers.get('Cf-Access-Authenticated-User-Email');
-  if (!email) return J({ error: 'Sign-in required' }, 401);
-  if (!env.SHEET_ID || !env.GOOGLE_SA_EMAIL || !env.GOOGLE_SA_KEY)
-    return J({ error: 'Server not configured' }, 500);
-  let b;
-  try {
-    b = await request.json();
-  } catch {
-    return J({ error: 'Bad request' }, 400);
-  }
-  const areas = coordAreas(env, email);
-  const ch = Array.isArray(b.changes) ? b.changes.slice(0, 60).filter((c) => inAreas(areas, c && c.area)) : [];
+  const g = await guard(request, env);
+  if (g.err) return g.err;
+  const { J, email, b, areas, ts } = g;
+  const ch = Array.isArray(b.changes) ? b.changes.slice(0, 60).filter((c) => c && inAreas(areas, c.area) && inAreas(areas, (c.was && c.was.area) || c.area)) : [];
   if (!ch.length) return J({ error: 'Nothing to save' }, 400);
-  const name = clean(b.name, 60),
-    ts = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' });
-  const rows = [],
-    adds = [];
+  const name = clean(b.name, 60), items = [];
   for (const c of ch) {
-    const area = clean(c.area, 120),
-      task = clean(c.task, 300),
-      st = STATUS.includes(c.status) ? c.status : '',
-      s = clean(c.start, 10),
-      e = clean(c.end, 10);
-    if (!area || !task || !okDate(s) || !okDate(e) || (!st && !s && !e)) continue;
-    rows.push([ts, email, name, area, task, st, s, e, '']);
-    if (c.isNew === true) adds.push({ area, task, status: st, start: s, end: e, owner: c.owner, notes: c.notes });
+    const area = clean(c.area, 120), task = clean(c.task, 300), st = STATUS.includes(c.status) ? c.status : '', s = clean(c.start, 10), e = clean(c.end, 10);
+    if (!area || !task || !okDate(s) || !okDate(e)) continue;
+    const w = c.was || {};
+    items.push({
+      isNew: c.isNew === true, area, task, st, s, e, owner: clean(c.owner, 120), notes: clean(c.notes, 1600),
+      src: ['Area', 'Tracker'].includes(c.src) ? c.src : '', row: Number.isInteger(c.row) ? c.row : 0,
+      was: { area: clean(w.area || area, 120), task: clean(w.task || task, 300), notes: clean(w.notes, 1600) },
+      set: { ...(st ? { status: st } : {}), ...(e ? { end: e } : {}), ...(c.owner !== undefined ? { owner: clean(c.owner, 120) } : {}), ...(c.notes !== undefined ? { notes: clean(c.notes, 1600) } : {}), area, task },
+    });
   }
-  if (!rows.length) return J({ error: 'No valid changes' }, 400);
-  let tok;
+  if (!items.length) return J({ error: 'No valid changes' }, 400);
+  let res;
   try {
-    tok = await token(env);
-    await append(tok, env, rows);
+    const tok = await token(env);
+    const edits = items.filter((x) => !x.isNew), adds = items.filter((x) => x.isNew);
+    const r1 = edits.length ? await applyChanges(env, tok, edits) : [];
+    if (adds.length) await areaAdd(env, tok, adds.map((x) => ({ area: x.area, task: x.task, status: x.st, end: x.e, owner: x.owner, notes: x.notes })));
+    res = items.map((x) => (x.isNew ? { ok: true, src: 'Area', did: ['new task'] } : r1[edits.indexOf(x)]));
+    execCache = { t: 0, body: null };
+    try {
+      await append(tok, env, items.map((x, i) => {
+        const r = res[i];
+        return [ts, email, name, x.area, x.task, x.st, x.s, x.e, r.ok ? `Yes, ${r.src === 'Area' ? 'Area Milestones' : 'Tracker'}${r.row ? ' row ' + r.row : ''}: ${r.did.join('; ') || 'no change needed'}`.slice(0, 900) : 'No: ' + r.why];
+      }));
+    } catch (e) { /* the task itself is already saved; only the history line is missing */ }
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
-  // A brand-new task is also added to the Area Milestones tab. The review row above is already saved either way.
-  let tracker = 0,
-    trackerError = '';
-  if (adds.length) {
-    try {
-      tracker = (await areaAdd(env, tok, adds)).length;
-    } catch (x) {
-      trackerError = String(x.message || x);
-    }
+  const bad = res.filter((r) => !r.ok);
+  if (bad.length === res.length) return J({ error: bad[0].why }, 409);
+  return J({ saved: res.length - bad.length, results: res.map((r) => ({ ok: r.ok, why: r.why || '' })) });
+}
+
+// ---- Monthly milestones: tick or reopen, written to the milestone's own row.
+async function onMilestone({ request, env }) {
+  const g = await guard(request, env);
+  if (g.err) return g.err;
+  const { J, b } = g;
+  if (g.areas) return J({ error: 'Not available for this sign-in' }, 403);
+  const t = clean(b.t, 400), m = clean(b.m, 20), y = clean(b.y, 6), isDone = b.done === true;
+  if (!t || typeof b.done !== 'boolean') return J({ error: 'Bad request' }, 400);
+  try {
+    const tok = await token(env), [M] = await sheetGet(env, tok, ["'Monthly Milestone'!A1:K1000"]);
+    const c = heads(M[0], { t: ['milestone'], s: ['status'], d: ['actual date of completion'] });
+    if (c.t < 0 || c.s < 0) throw new Error('Milestone headings changed');
+    const hits = [];
+    M.forEach((r, i) => i > 0 && norm(cell(r, c.t)) === norm(t) && norm(cell(r, 0)) === norm(m) && cell(r, 1) === y && hits.push(i + 1));
+    if (hits.length !== 1) return J({ error: hits.length ? 'this milestone is listed more than once in the sheet' : 'this milestone is no longer in the sheet; refresh the page' }, 409);
+    const row = hits[0], data = [{ range: `'Monthly Milestone'!${colLetter(c.s)}${row}`, values: [[isDone ? 'done' : 'Pending']] }];
+    if (c.d >= 0 && isDone && !cell(M[row - 1], c.d)) data.push({ range: `'Monthly Milestone'!${colLetter(c.d)}${row}`, values: [[istToday()]] });
+    if (c.d >= 0 && !isDone) data.push({ range: `'Monthly Milestone'!${colLetter(c.d)}${row}`, values: [['']] });
+    await sheetPut(env, tok, data);
+    execCache = { t: 0, body: null };
+    try { await append(tok, env, [[g.ts, g.email, clean(b.name, 60), 'Monthly Milestone', t, isDone ? 'Done' : 'Pending', '', '', `Yes, Monthly Milestone row ${row}`]]); } catch (e) { /* history line only */ }
+  } catch (x) {
+    return J({ error: String(x.message || x) }, 502);
   }
-  return J({ saved: rows.length, tracker, ...(trackerError ? { trackerError } : {}) });
+  return J({ saved: 1 });
 }
 
 const HEAD_ESC = [
@@ -344,20 +472,33 @@ async function onMe({ request, env }) {
   if (!areas || !areas.length) return J({ error: 'This email is not set up as an area coordinator.' }, 403);
   const r = await env.ASSETS.fetch(new Request(new URL('/data.json', request.url)));
   const d = await r.json();
+  let live = false, updates = {};
+  if (env.SHEET_ID && env.GOOGLE_SA_EMAIL && env.GOOGLE_SA_KEY) {
+    try {
+      const x = await execData(env, new URL(request.url).searchParams.has('fresh'));
+      d.tracker = x.tracker;
+      d.area = x.area;
+      d.asof = istToday();
+      updates = x.req;
+      live = true;
+    } catch (e) { /* fall back to the saved copy; the page says so */ }
+  }
   const names = new Map();
   const tasks = [];
   const add = (src, x) => {
     const k = String(x.a || '').trim().toLowerCase();
     if (!areas.includes(k)) return;
     if (!names.has(k)) names.set(k, String(x.a).trim());
-    tasks.push({ src, area: names.get(k), t: x.t, o: x.o || '', due: x.due || '', s: x.s || '' });
+    tasks.push({ src, area: names.get(k), t: x.t, o: x.o || '', due: x.due || '', s: x.s || '', start: x.st || '', row: x.r || 0 });
   };
   (d.tracker || []).forEach((x) => add('Tracker', x));
   (d.area || []).forEach((x) => add('Area plan', x));
   const reqs = ((d.req && d.req.rows) || [])
     .filter((x) => areas.includes(String(x.n || '').trim().toLowerCase()))
-    .map((x) => ({ area: x.n, group: x.g, coordinator: x.c || '', bud: x.bud || '', sh: x.sh || '', my: x.my || '' }));
-  return J({ email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
+    .map((x) => ({ area: x.n, group: x.g, coordinator: x.c || '', bud: x.bud || '', sh: x.sh || '', my: x.my || '', set: updates[x.g + '~' + x.n] || {} }));
+  const label = new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [String(x.a || '').trim().toLowerCase(), String(x.a || '').trim()]));
+  for (const k of areas) if (!names.has(k)) names.set(k, label.get(k) || k);
+  return J({ live, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
 }
 async function guard(request, env) {
   const J = (o, s = 200) =>
@@ -394,6 +535,8 @@ async function onEscalate({ request, env }) {
       'Escalations',
       HEAD_ESC,
     );
+    execCache = { t: 0, body: null };
+    tabNames = { t: 0, list: [] };
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
@@ -416,6 +559,7 @@ async function onReqStatus({ request, env }) {
   if (!rows.length) return J({ error: 'Nothing to save' }, 400);
   try {
     await append(await token(env), env, rows, 'Requirement Updates', HEAD_REQ);
+    execCache = { t: 0, body: null };
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
@@ -437,6 +581,8 @@ async function onEscStatus({ request, env }) {
   if (!rows.length) return J({ error: 'Nothing to save' }, 400);
   try {
     await append(await token(env), env, rows, 'Escalation Updates', HEAD_ESU);
+    execCache = { t: 0, body: null };
+    tabNames = { t: 0, list: [] };
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
@@ -522,52 +668,64 @@ function parseDue(v) {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 let execCache = { t: 0, body: null };
+let tabNames = { t: 0, list: [] };
+async function execData(env, fresh) {
+  if (!fresh && execCache.body && Date.now() - execCache.t < 45000) return execCache.body;
+  const tok = await token(env);
+  if (Date.now() - tabNames.t > 300000) {
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}?fields=sheets.properties.title`, { headers: { Authorization: 'Bearer ' + tok } });
+    if (!r.ok) throw new Error('Google read ' + r.status);
+    tabNames = { t: Date.now(), list: ((await r.json()).sheets || []).map((x) => x.properties.title) };
+  }
+  const want = [['T', 'Tracker', 'A1:N4000'], ['A', AREA_TAB, 'A1:Q4000'], ['M', 'Monthly Milestone', 'A1:K1000'], ['U', 'Coordinator Updates', 'A1:I5000'], ['R', 'Requirement Updates', 'A1:G3000'], ['E', 'Escalations', 'A1:K2000'], ['X', 'Escalation Updates', 'A1:G2000']].filter((w) => tabNames.list.includes(w[1]));
+  const got = await sheetGet(env, tok, want.map((w) => `'${w[1]}'!${w[2]}`)), S = {};
+  want.forEach((w, i) => (S[w[0]] = got[i]));
+  const T = S.T || [], A = S.A || [], M = S.M || [];
+  // The sheet's status list is shorter than Kala's, so "Blocked", "In progress" (Tracker) and start dates come from the newest history line, as long as it still agrees with the sheet.
+  const last = new Map();
+  for (const r of (S.U || []).slice(1)) if (r[4] && !String(r[8] || '').startsWith('No')) for (const src of ['Area', 'Tracker']) { if (/^Yes, (Tracker|Area)/.test(r[8] || '') && !r[8].startsWith('Yes, ' + src)) continue; const k = src + '|' + norm(r[3]) + '|' + norm(r[4]), p = last.get(k) || {}; last.set(k, { s: r[5] || p.s || '', st: r[6] || p.st || '' }); }
+  const rows = (src, V, c) => V.slice(1).map((r, i) => ({ r, i: i + 2 })).filter((x) => cell(x.r, c.t)).map(({ r, i }) => {
+    const x = { ...readTask(src, c, r), r: i }, l = last.get(src + '|' + norm(x.a) + '|' + norm(x.t)), map = src === 'Area' ? TO_AREA : TO_TRACK;
+    if (l) {
+      if (l.s && l.s in map && map[l.s] === map[x.s]) x.s = l.s;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(l.st)) x.st = l.st;
+    }
+    return x;
+  });
+  const tracker = rows('Tracker', T, trackCols(T[0])), area = rows('Area', A, areaCols(A[0]));
+  const mh = (M[0] || []).map(norm), mC = mh.indexOf('milestone'), mS = mh.indexOf('status');
+  if (mC < 0 || mS < 0) throw new Error('Milestone headings changed');
+  const milestones = [];
+  for (const row of M.slice(1)) {
+    const t = String(row[mC] || '').trim();
+    if (!t) continue;
+    const st = norm(row[mS]);
+    milestones.push({ m: String(row[0] || ''), y: String(row[1] || '').trim(), t, a: String(row[3] || '').trim(), done: st === 'done', s: st || 'pending', days: null });
+  }
+  const req = {};
+  for (const r of (S.R || []).slice(1)) {
+    const m = String(r[4] || '').match(/^(Requirement|Budget) \((.+)\)$/);
+    if (m && r[3]) (req[m[2] + '~' + r[3]] = req[m[2] + '~' + r[3]] || {})[m[1] === 'Budget' ? 'bud' : 'req'] = r[5] === 'Done' ? 'in' : 'pending';
+  }
+  const esc = (S.E || []).slice(1).filter((r) => r[5]).map((r) => ({ title: r[5], detail: hidden(r[6] || '') ? 'Details are in the sheet.' : r[6] || '', area: r[3] || '', severity: r[4] || '', from: r[7] || '', needed_by: r[8] || '', name: r[2] || '', late: null }));
+  const resolved = {};
+  for (const r of (S.X || []).slice(1)) if (r[4]) resolved[r[4]] = r[5] === 'Resolved';
+  execCache = { t: Date.now(), body: { configured: true, at: new Date().toISOString(), tracker, milestones, area, req, esc, resolved } };
+  return execCache.body;
+}
 async function onExecution({ request, env }) {
   const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-  if (!request.headers.get('Cf-Access-Authenticated-User-Email')) return new Response('{"error":"Sign-in required"}', { status: 401, headers: H });
+  const email = request.headers.get('Cf-Access-Authenticated-User-Email');
+  if (!email) return new Response('{"error":"Sign-in required"}', { status: 401, headers: H });
+  if (coordAreas(env, email)) return new Response('{"error":"Not available for this sign-in"}', { status: 403, headers: H });
   if (!env.SHEET_ID || !env.GOOGLE_SA_EMAIL || !env.GOOGLE_SA_KEY) return new Response('{"configured":false}', { headers: H });
   try {
-    if (!execCache.body || Date.now() - execCache.t > 60000) {
-      const tok = await token(env, 'https://www.googleapis.com/auth/spreadsheets.readonly');
-      const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values:batchGet?majorDimension=ROWS&ranges=${encodeURIComponent("'Tracker'!A1:K3000")}&ranges=${encodeURIComponent("'Monthly Milestone'!A1:K400")}`, { headers: { Authorization: 'Bearer ' + tok } });
-      if (!r.ok) throw new Error('Google read ' + r.status);
-      const j = await r.json(), T = j.valueRanges[0].values || [], M = j.valueRanges[1].values || [];
-      const th = (T[0] || []).map((x) => String(x).trim().toLowerCase()), ix = (n) => th.indexOf(n);
-      const cA = ix('area'), cT = ix('action item'), cO = ix('owner'), cE = ix('planned end date'), cS = ix('status');
-      if ([cA, cT, cO, cE, cS].some((c) => c < 0)) throw new Error('Tracker headings changed');
-      const tracker = [];
-      for (const row of T.slice(1)) {
-        const t = String(row[cT] || '').replace(/\s+/g, ' ').trim(), st = String(row[cS] || '').trim().toLowerCase();
-        if (!t || st === 'done' || st === 'completed') continue;
-        tracker.push({ a: String(row[cA] || '').trim(), t, o: String(row[cO] || '').replace(/\s+/g, ' ').trim(), due: parseDue(row[cE]), s: 'Pending' });
-      }
-      const mh = (M[0] || []).map((x) => String(x).trim().toLowerCase());
-      const mC = mh.indexOf('milestone'), mS = mh.indexOf('status');
-      if (mC < 0 || mS < 0) throw new Error('Milestone headings changed');
-      const milestones = [];
-      for (const row of M.slice(1)) {
-        const t = String(row[mC] || '').trim();
-        if (!t) continue;
-        const st = String(row[mS] || '').trim().toLowerCase();
-        milestones.push({ m: String(row[0] || ''), y: String(row[1] || '').trim(), t, a: String(row[3] || '').trim(), done: st === 'done', s: st || 'pending', days: null });
-      }
-      // Area tasks come from the "Dashboard Feed" tab, which the hourly Apps Script in the sheet rebuilds. Optional: absent until the script is installed.
-      let area = [];
-      try {
-        const fr = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}/values/${encodeURIComponent("'Dashboard Feed'!A1:F3000")}`, { headers: { Authorization: 'Bearer ' + tok } });
-        if (fr.ok) {
-          const F = (await fr.json()).values || [];
-          if (F[0] && String(F[0][0]).trim() === 'Area' && String(F[0][1]).trim() === 'Task')
-            area = F.slice(1).filter((x) => x[1]).map((x) => ({ a: String(x[0] || '').trim(), t: String(x[1]).trim(), o: String(x[2] || '').trim(), due: /^\d{4}-\d{2}-\d{2}$/.test(x[3] || '') ? x[3] : '', s: ['Pending', 'In Progress', 'Not started'].includes(x[4]) ? x[4] : 'Not started' }));
-        }
-      } catch (e) { /* keep the snapshot */ }
-      execCache = { t: Date.now(), body: JSON.stringify({ configured: true, at: new Date().toISOString(), tracker, milestones, area }) };
-    }
-    return new Response(execCache.body, { headers: H });
+    return new Response(JSON.stringify(await execData(env, new URL(request.url).searchParams.has('fresh'))), { headers: H });
   } catch (e) {
     return new Response(JSON.stringify({ configured: false, error: String((e && e.message) || e) }), { headers: H });
   }
 }
+
 async function onMeeting({ request, env }) {
   const g = await guard(request, env);
   if (g.err) return g.err;
@@ -940,6 +1098,10 @@ export default {
     if (u.pathname === '/api/permission') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return onPermission({ request, env });
+    }
+    if (u.pathname === '/api/milestone') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return onMilestone({ request, env });
     }
     if (u.pathname === '/api/escstatus') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });

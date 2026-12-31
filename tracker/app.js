@@ -19,8 +19,7 @@ function syncPost(path, body) {
       try { j = await r.json(); } catch (e) {}
       if (typeof toast !== 'function') return;
       if (!r.ok) toast('Not saved to the sheet: ' + (j.error || 'error ' + r.status));
-      else if (j.trackerError) toast('Saved for review, but not added to the Tracker tab: ' + j.trackerError);
-      else if (j.tracker) toast('Added to the Tracker tab');
+      else if (typeof loadExec === 'function') loadExec(true);
     })
     .catch(() => { if (typeof toast === 'function') toast('Not saved to the sheet: no connection'); });
 }
@@ -120,17 +119,21 @@ function baseTasks(d) {
       o: (x.o || '').trim(),
       due: x.due || '',
       s: norm(x.s),
-      start: '',
-      notes: '',
+      start: x.st || '',
+      notes: x.n || '',
+      r: x.r || 0,
     };
   });
 }
 const initial = baseTasks(SNAPSHOT);
 const directory = GROUPS.map(([name, idx], i) => ({ name, id: String(i), tasks: idx.map((j) => initial[j].id) }));
-let tasks, areas, active, late, soon, dueNow, ms, missed, done, risks, byId, areaMap;
+let base = new Map(),
+  tasks, areas, active, late, soon, dueNow, ms, missed, done, risks, byId, areaMap;
 function compute() {
   const remap = new Map();
-  tasks = baseTasks(D)
+  const raw = baseTasks(D);
+  base = new Map(raw.map((t) => [t.id, t]));
+  tasks = raw
     .concat(db.added)
     .map((t) => {
       const x = { ...t, ...db.edits[t.id] };
@@ -157,7 +160,7 @@ function compute() {
   missed = ms.filter((m) => m.late);
   risks = D.escalations
     .map((e) => ({ ...e, id: hash(e.title) }))
-    .concat(db.requests.filter((x) => x.type === 'escalate').map((x) => ({ ...x, detail: x.details })));
+    .concat(db.requests.filter((x) => x.type === 'escalate' && !(x.submitted && D.escalations.some((e) => e.title === x.title))).map((x) => ({ ...x, detail: x.details })));
 }
 const openTask = (x) => x.s !== 'Done',
   isLate = (x) => openTask(x) && x.due && x.due < today;
@@ -354,7 +357,7 @@ function render() {
           `<section class="sec" id="sec-${k}">${fns[k]()}</section>`,
       )
       .join('') +
-    `<footer><span>MSR 2027 <i>·</i> Sheet data from ${full(D.asof)}</span><button ${act('go', 'settings')}>${ic('HardDrive', 14)} ${persistent ? 'Saved in this browser' : 'Temporary session'}</button></footer>`;
+    `<footer><span>MSR 2027 <i>·</i> ${D.execLive ? 'Live from the Execution Sheet, ' + new Date(D.execLive).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : 'Sheet data from ' + full(D.asof)}</span><button ${act('go', 'settings')}>${ic('HardDrive', 14)} ${server ? 'Changes save to the sheet' : persistent ? 'Saved in this browser' : 'Temporary session'}</button></footer>`;
   lockScroll = Date.now() + 200;
   window.scrollTo(0, y);
 }
@@ -556,8 +559,8 @@ function allTasks() {
   return (
     heading(
       'Task planner',
-      'Changes stay in this browser. Review coordinator updates before submitting.',
-      btn('queue', 'Updates (' + Object.keys(db.queue).length + ')', 'Inbox') +
+      server ? 'Changes save straight to the Execution Sheet.' : 'Changes stay in this browser. Review coordinator updates before submitting.',
+      (server && !Object.keys(db.queue).length ? '' : btn('queue', (server ? 'Not saved (' : 'Updates (') + Object.keys(db.queue).length + ')', 'Inbox')) +
         btn('csv', 'Export CSV', 'Download'),
     ) +
     `<section class="panel"><div class="toolbar">
@@ -624,26 +627,41 @@ function editor(id = '', day = '', area = '') {
  <div class="fields">${field('o', 'Owner', t.o, 'text', 'list="owners" placeholder="Unassigned" maxlength="120"')}${choose('s', 'Status', statusList, t.s)}</div>${datalist('owners', unique(tasks.map((t) => t.o)))}
  <div class="fields">${field('start', 'Start date', t.start, 'date')}${field('due', 'Due date', t.due, 'date')}</div><small id="dateWarning" ${t.due > D.event ? '' : 'hidden'} class="warning">Due after Mahashivaratri on ${full(D.event)}. Check the year before saving.</small>
  ${ta('notes', 'Notes', t.notes, 'rows="3" maxlength="1600" placeholder="Decisions, dependencies or next steps"')}
- <small>Local changes update the planner immediately. Submit status and dates separately from All tasks.</small>`,
+ <small>${server ? 'Saves to the Execution Sheet for everyone.' : 'Local changes update the planner immediately. Submit status and dates separately from All tasks.'}</small>`,
     id ? 'Save changes' : 'Create task',
     id ? t.source + ' · ' + t.area : 'MSR 2027',
     t.source === 'Planner' ? btn('del', 'Delete', 'Trash2', id, 'btn danger push') : '',
   );
 }
+// Every change is shown at once and written to the task's own row in the Execution Sheet. Anything that could not be written stays in db.queue and can be sent again.
 function change(id, values, msg, extra) {
   const old = db.edits[id],
     q = db.queue[id],
-    t = byId.get(id) || db.added.find((x) => x.id === id);
+    t = byId.get(id) || db.added.find((x) => x.id === id),
+    isNew = !!(extra && extra.isNew) || !!(q && q.isNew);
+  const prev = Object.fromEntries(Object.keys(values).map((k) => [k, t[k] ?? '']));
   db.edits[id] = { ...old, ...values };
+  const o = base.get(id) || t,
+    e = { ...o, ...db.edits[id] },
+    renamed = e.a !== o.a || e.t !== o.t;
   db.queue[id] = {
-    area: values.a ?? t.a,
-    task: values.t ?? t.t,
-    status: values.s ?? t.s,
-    start: values.start ?? t.start,
-    end: values.due ?? t.due,
+    area: e.a,
+    task: e.t,
+    status: isNew || renamed || e.s !== o.s ? e.s : '',
+    start: isNew || renamed || (e.start || '') !== (o.start || '') ? e.start || '' : '',
+    end: isNew || e.due !== o.due ? e.due || '' : '',
+    ...(isNew ? { isNew: true, owner: e.o || '', notes: e.notes || '' } : { src: t.source, row: o.r || 0, was: { area: o.a, task: o.t, notes: o.notes || '' }, ...(e.o !== o.o ? { owner: e.o } : {}), ...((e.notes || '') !== (o.notes || '') ? { notes: e.notes || '' } : {}) }),
   };
   S.drafts = {};
-  syncPost('update', { changes: [{ ...db.queue[id], ...(extra || {}) }] });
+  if (server) {
+    pushTask(id);
+    const row = o.r, src = t.source;
+    save(msg, isNew ? undefined : () => {
+      const cur = byId.get(id) || tasks.find((x) => row && x.source === src && x.r === row);
+      if (cur) change(cur.id, prev, 'Change undone');
+    });
+    return;
+  }
   save(msg, () => {
     if (old) db.edits[id] = old;
     else delete db.edits[id];
@@ -653,22 +671,77 @@ function change(id, values, msg, extra) {
     save('Change undone');
   });
 }
-function taskSubmit({ id, ...v }) {
-  if (!v.a || !v.t) return 'Enter a task name and area.';
-  if (v.start && v.due && v.start > v.due) return 'The start date must be on or before the due date.';
-  close();
-  if (id) change(id, v, 'Task updated');
-  else {
-    const id = 'new-' + uid();
-    db.added.push({ ...v, source: 'Planner', id });
-    change(id, {}, 'Task created', { isNew: true, owner: v.o || '', notes: v.notes || '' });
-    undoFn = () => removeTask(id);
-    if (page === 'tasks') {
-      S.f = { ...blank(), sort: 'Newest', when: 'all' };
-      render();
-      window.scrollTo(0, 0);
+let pushing = Promise.resolve(), pushN = 0;
+function pushTask(id) {
+  pushN++;
+  pushing = pushing.then(async () => {
+    const c = db.queue[id];
+    if (c) {
+      let err = '';
+      try {
+        const r = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: db.name || 'MSR team', changes: [c] }) }),
+          j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.saved) err = j.error || 'error ' + r.status;
+      } catch (e) {
+        err = 'no connection';
+      }
+      if (err) toast('Not saved to the sheet: ' + err + '. It is kept under Not saved.');
+      else if (db.queue[id] === c) {
+        delete db.queue[id];
+        await loadExec(true, () => dropLocal(id));
+      }
+      persist();
     }
+    pushN--;
+    if (!pushN) quietRender();
+  });
+}
+function dropLocal(id) {
+  delete db.edits[id];
+  db.added = db.added.filter((x) => x.id !== id);
+}
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+function quietRender() {
+  compute();
+  if (!modal.open && !typing()) render();
+}
+let execSeen = '';
+async function loadExec(fresh, before) {
+  if (!server) return false;
+  let ex;
+  try {
+    const r = await fetch('/api/execution' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' });
+    ex = r.ok ? await r.json() : null;
+  } catch {
+    ex = null;
   }
+  if (!ex?.configured || !ex.tracker || !ex.milestones?.length) return false;
+  if (before) before();
+  D.tracker = ex.tracker;
+  D.milestones = ex.milestones;
+  if (ex.area?.length) D.area = ex.area;
+  D.esc0 = D.esc0 || D.escalations;
+  if (ex.esc) D.escalations = D.esc0.concat(ex.esc);
+  if (ex.req) db.req = ex.req;
+  for (const [t, v] of Object.entries(ex.resolved || {})) db.resolved[hash(t)] = v;
+  D.execLive = ex.at;
+  const have = new Set(D.area.map((x) => (x.a + '|' + x.t).toLowerCase()));
+  db.added = db.added.filter((x) => db.queue[x.id] || !have.has((x.a + '|' + x.t).toLowerCase()));
+  if (!db.v2) {
+    // Earlier versions kept edits only in this browser. The sheet is now the one record, so start clean (a copy is kept).
+    try { localStorage.setItem(key + '-before-live', JSON.stringify(db)); } catch {}
+    const lost = D.milestones.filter((m) => { const v = db.milestones[hash((m.y || '2026') + '-' + pad(months.indexOf(m.m.trim()) + 1) + m.t)]; return v !== undefined && v !== m.done; }).length;
+    db.edits = {};
+    db.queue = {};
+    db.milestones = {};
+    db.v2 = true;
+    if (lost) setTimeout(() => toast(count(lost, 'milestone') + ' marked earlier in this browser never reached the sheet. Please mark again.'), 1500);
+  }
+  persist();
+  const sig = JSON.stringify([ex.tracker, ex.area, ex.milestones, ex.req, ex.esc, ex.resolved]);
+  const changed = sig !== execSeen;
+  execSeen = sig;
+  return changed || !!before;
 }
 function removeTask(id) {
   const t = byId.get(id);
@@ -683,6 +756,24 @@ function removeTask(id) {
     if (prev) db.queue[id] = prev;
     save('Task restored');
   });
+}
+function taskSubmit({ id, ...v }) {
+  if (!v.a || !v.t) return 'Enter a task name and area.';
+  if (v.start && v.due && v.start > v.due) return 'The start date must be on or before the due date.';
+  if (id && server && ((byId.get(id).due && !v.due) || (byId.get(id).start && !v.start))) return 'A date can be changed but not removed.';
+  close();
+  if (id) change(id, v, 'Task updated');
+  else {
+    const id = 'new-' + uid();
+    db.added.push({ ...v, source: 'Planner', id });
+    change(id, {}, 'Task created', { isNew: true, owner: v.o || '', notes: v.notes || '' });
+    if (!server) undoFn = () => removeTask(id);
+    if (page === 'tasks') {
+      S.f = { ...blank(), sort: 'Newest', when: 'all' };
+      render();
+      window.scrollTo(0, 0);
+    }
+  }
 }
 function taskMenu(id) {
   const t = byId.get(id);
@@ -782,7 +873,7 @@ function milestones() {
  <button class="msrow" ${act('mstoggle', m.id)}><span class="tick ${m.done ? 'checked' : ''}">${ic('Check', 14)}</span><span>${esc(m.t)}${m.a ? `<small>${esc(m.a)}</small>` : ''}</span>${m.late ? tag('Overdue', 'red') : m.done ? tag('Done', 'green') : ''}</button>`,
      )
      .join('') || empty('No milestones in this view')
- }</div><div class="column">${progress()}<div class="panel pad"><h3>Monthly review</h3><p class="help">Select a milestone to complete or reopen it in this browser. Open milestones from past months count as overdue.</p></div></div></div>`
+ }</div><div class="column">${progress()}<div class="panel pad"><h3>Monthly review</h3><p class="help">Select a milestone to complete or reopen it for the whole team. Open milestones from past months count as overdue.</p></div></div></div>`
   );
 }
 function calendar() {
@@ -1138,10 +1229,10 @@ function requestForm(type, id) {
     'requestform',
     `<input type="hidden" name="type" value="${type}">${common + body}`,
     risk ? 'Save escalation' : 'Save request',
-    'Save locally for review. Submission is a separate step.',
+    server ? 'Goes to the MSR team and is saved in the Execution Sheet.' : 'Save locally for review. Submission is a separate step.',
   );
 }
-const sendState = (e) => (e.submitted ? 'Submitted' : 'Local draft');
+const sendState = (e) => (e.submitted ? 'Submitted' : 'Not sent yet');
 
 // Government permissions: read from and saved to the "Permissions" tab of the Execution Sheet (every save adds a row; nothing is overwritten).
 let perms = null,
@@ -1301,7 +1392,7 @@ function requestDetails(e) {
   );
 }
 function notice() {
-  return `<div class="notice">${server ? 'Submitting adds a row to the coordinator sheet for review. It leaves the source tracker unchanged.' : 'Local mode. The team submission service is unavailable here. You can copy or export these details.'}</div>`;
+  return `<div class="notice">${server ? 'Saves to the Execution Sheet, where the whole team sees it.' : 'Local mode. The team submission service is unavailable here. You can copy or export these details.'}</div>`;
 }
 function queue() {
   const l = Object.entries(db.queue);
@@ -1339,11 +1430,15 @@ async function submitServer(id, button) {
     if (e) e.submitted = true;
     else
       rows.forEach(([k, v]) => {
-        if (db.queue[k] === v) delete db.queue[k];
+        if (db.queue[k] === v) {
+          delete db.queue[k];
+          dropLocal(k);
+        }
       });
     db.name = name;
     if (error.isConnected) close();
-    save('Submitted for coordinator review');
+    await loadExec(true);
+    save(e && e.type === 'meeting' ? 'Request sent to the MSR team' : 'Saved to the sheet');
   } catch (err) {
     button.disabled = false;
     error.textContent =
@@ -1409,7 +1504,7 @@ function notifications() {
       ['go', openRisks().length + ' open escalations', 'TriangleAlert', 'escalations'],
       ['filter', active.filter((t) => !t.due).length + ' tasks need dates', 'CalendarClock', 'none'],
       ['filter', active.filter((t) => t.due > D.event).length + ' deadlines after the event', 'Flag', 'after'],
-      ['queue', Object.keys(db.queue).length + ' coordinator updates to review', 'Inbox', ''],
+      ['queue', Object.keys(db.queue).length + (server ? ' changes not saved yet' : ' coordinator updates to review'), 'Inbox', ''],
     ]
       .map((a) => btn(...a))
       .join('')}</div>
@@ -1606,10 +1701,10 @@ function settings() {
   return (
     heading('Workspace settings', 'MSR 2027 · All dates follow India Standard Time.') +
     `<div class="grid2"><div class="column">
- <section class="panel pad"><h2>Planner data</h2><p class="help">Source snapshot from ${full(D.asof)}. Task edits, milestones, requests and sent marks are saved in this browser. Back up your changes before switching devices or clearing storage. Phone numbers stay out of backups.</p>
+ <section class="panel pad"><h2>Planner data</h2><p class="help">Source snapshot from ${full(D.asof)}. ${server ? 'Task and milestone changes are saved in the Execution Sheet. Sent marks and your profile stay in this browser.' : 'Task edits, milestones, requests and sent marks are saved in this browser.'} Back up your changes before switching devices or clearing storage. Phone numbers stay out of backups.</p>
  <div class="row wrap">${btn('backup', 'Back up planner', 'Download', '', 'btn primary')}${btn('restore', 'Restore backup', 'Upload')}</div></section>
  <section class="panel pad"><h2>Coordinator profile</h2><p class="help">${esc(db.name || 'MSR Team')} · ${esc(db.area || 'All areas')}</p>${btn('profile', 'Edit profile', 'Pencil')}</section>
- <section class="panel pad"><h2>Coordinator submissions</h2>${notice()}${btn('queue', 'Review updates (' + Object.keys(db.queue).length + ')', 'Inbox')}</section>
+ <section class="panel pad"><h2>${server ? 'Not saved yet' : 'Coordinator submissions'}</h2>${notice()}${btn('queue', (server ? 'Not saved (' : 'Review updates (') + Object.keys(db.queue).length + ')', 'Inbox')}</section>
  </div><div class="column">
  ${
    preview
@@ -1783,7 +1878,23 @@ const actions = {
   },
   mstoggle: (id) => {
     const m = ms.find((m) => m.id === id);
-    db.milestones[id] = !m.done;
+    const to = !m.done;
+    db.milestones[id] = to;
+    if (server) {
+      save(to ? 'Milestone complete' : 'Milestone reopened', () => actions.mstoggle(id));
+      fetch('/api/milestone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: db.name || 'MSR team', t: m.t, m: m.m, y: m.y || '', done: to }) })
+        .then(async (r) => {
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+          await loadExec(true, () => delete db.milestones[id]);
+        })
+        .catch((e) => {
+          delete db.milestones[id];
+          toast('Milestone not saved to the sheet: ' + (e.message || 'no connection'));
+        })
+        .finally(() => { persist(); quietRender(); });
+      return;
+    }
     save(m.done ? 'Milestone reopened' : 'Milestone complete', () => {
       db.milestones[id] = m.done;
       save('Change undone');
@@ -1822,6 +1933,7 @@ const actions = {
   submitQueue: submitServer,
   omit: (id) => {
     delete db.queue[id];
+    if (server) dropLocal(id);
     save();
     queue();
   },
@@ -1948,6 +2060,11 @@ document.addEventListener('change', (e) => {
   if (d.inl) {
     const t = byId.get(d.id) || db.added.find((x) => x.id === d.id);
     if (!t) return;
+    if (server && !v && ['start', 'due'].includes(d.inl) && t[d.inl]) {
+      toast('A date can be changed but not removed');
+      render();
+      return;
+    }
     const nv = { start: t.start, due: t.due, [d.inl]: v };
     if (nv.start && nv.due && nv.start > nv.due) {
       toast('Start date must be on or before the end date');
@@ -2006,9 +2123,23 @@ document.addEventListener('submit', (e) => {
     db.requests.push(req);
     S.risk = 'open';
     close();
-    save(requestNames[v.type] + ' saved locally');
+    if (server) {
+      (async () => {
+        let err = '';
+        try {
+          const r = await fetch('/api/' + v.type, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) }), j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.saved) err = j.error || 'error ' + r.status;
+        } catch (e) { err = 'no connection'; }
+        if (err) return toast('Not sent: ' + err + '. Open it and press Submit to try again.');
+        req.submitted = true;
+        close();
+        await loadExec(true);
+        save(requestNames[v.type] + ' sent to the MSR team');
+      })();
+    }
+    save(server ? '' : requestNames[v.type] + ' saved locally');
     go(v.type === 'meeting' ? 'meetings' : 'escalations');
-    requestDetails(v.type === 'meeting' ? req : risks.find((x) => x.id === req.id));
+    if (!server) requestDetails(v.type === 'meeting' ? req : risks.find((x) => x.id === req.id));
   }
 });
 window.addEventListener('storage', (e) => {
@@ -2097,23 +2228,20 @@ async function start() {
     server = status?.configured === true;
     if (server) loadPerms();
     if (server) {
-      const loadExec = async () => {
-        const ex = await read('/api/execution');
-        if (ex?.configured && ex.tracker && ex.milestones?.length) {
-          D.tracker = ex.tracker;
-          D.milestones = ex.milestones;
-          if (ex.area?.length) D.area = ex.area;
-          D.execLive = ex.at;
-          return true;
-        }
-        return false;
+      if (!(await loadExec(false)) && !D.execLive) toast('The Execution Sheet could not be read. Showing an older copy.');
+      let execAt = Date.now(), execBusy = false;
+      const poll = async (gap) => {
+        if (!ready || document.hidden || execBusy || pushN || Date.now() - execAt < gap) return;
+        execBusy = true;
+        try {
+          const ch = await loadExec(false);
+          execAt = Date.now();
+          if (ch) quietRender();
+        } finally { execBusy = false; }
       };
-      await loadExec();
-      setInterval(async () => {
-        if (document.hidden || !(await loadExec())) return;
-        compute();
-        if (!modal.open) render();
-      }, 600000);
+      setInterval(() => poll(55000), 20000);
+      document.addEventListener('visibilitychange', () => poll(15000));
+      window.addEventListener('focus', () => poll(15000));
     }
     preview = status?.preview === true;
   }

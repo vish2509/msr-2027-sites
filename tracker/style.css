@@ -2450,3 +2450,4 @@ table.cmp tr.tot td { font-weight: 700; border-bottom: 0; }
 .inl label{display:flex;flex-direction:column;font-size:10px;color:var(--muted,#8d97b0);gap:2px}
 .inl select,.inl input{font-size:12px;padding:4px 6px;max-width:150px;border-radius:8px}
 @media (max-width:700px){.taskrow{flex-wrap:wrap;height:auto}.inl{width:100%;margin-left:0}.inl select,.inl input{max-width:46vw}}
+@media (min-width:701px){.taskrow:not(#results .taskrow){flex-wrap:wrap;height:auto;padding-top:12px;padding-bottom:12px}.taskrow:not(#results .taskrow) .tasktext{flex:1 1 50%;min-width:50%}.taskrow:not(#results .taskrow) .inl{order:9;flex:1 1 100%;margin-left:0;padding-left:45px}}
