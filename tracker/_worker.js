@@ -117,6 +117,7 @@ async function trackerAdd(env, tok, items, email) {
   const c = {};
   for (const k of need) {
     c[k] = head.indexOf(k);
+    if (c[k] < 0 && k.startsWith('date of meeting')) c[k] = head.findIndex((x) => x.startsWith('date of meeting')); // the team shortened this heading in Dec 2026
     if (c[k] < 0) throw new Error('The Tracker tab has no "' + k + '" heading in row 1');
   }
   const fcols = ['whatsapp no', 'days remaining (count)', 'days remaining'].map((k) => head.indexOf(k)).filter((i) => i >= 0);
