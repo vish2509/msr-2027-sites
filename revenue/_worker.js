@@ -161,7 +161,7 @@ export function campaign(M, P) {
   const H = (P[0] || []).map((h) => String(h).trim()), col = (r, n) => String(r[H.indexOf(n)] ?? '').trim();
   return {
     checked: chk ? chk[1] : '', daily: sec(/^1\. /), programs: sec(/^2\. /), annadanam: sec(/^3\. /), forms: sec(/^4\. /),
-    posts: P.slice(1).filter((r) => r && r[0]).map((r) => ({ platform: col(r, 'Platform'), handle: col(r, 'Handle'), program: col(r, 'Program'), title: col(r, 'Post or campaign'), planned: col(r, 'Planned date'), posted: col(r, 'Posted date'), status: col(r, 'Status'), link: col(r, 'Link'), views: NUM(col(r, 'Views')), likes: NUM(col(r, 'Likes')), comments: NUM(col(r, 'Comments')) })),
+    posts: P.slice(1).filter((r) => r && r[0]).map((r) => ({ platform: col(r, 'Platform'), handle: col(r, 'Handle'), program: col(r, 'Program'), title: col(r, 'Post or campaign'), planned: col(r, 'Planned date'), posted: col(r, 'Posted date'), status: col(r, 'Status'), link: col(r, 'Link'), views: NUM(col(r, 'Views')), likes: NUM(col(r, 'Likes')), comments: NUM(col(r, 'Comments')), notes: col(r, 'Notes') })),
   };
 }
 export const programOf = (t) => (/annadan|annadhan/i.test(t) ? 'Maha Annadanam' : /ratham|ratha yatra|shiva padma/i.test(t) ? 'Ratham' : /abhishekam/i.test(t) ? 'Adiyogi Abhishekam' : /grace of yoga|pancha bhuta/i.test(t) ? (/online/i.test(t) ? 'GOY online' : 'GOY in person') : /volunteer/i.test(t) ? 'Volunteering' : /seating|seat pass/i.test(t) ? 'MSR seating' : 'MSR general');

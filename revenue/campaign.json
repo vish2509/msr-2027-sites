@@ -1,1 +1,685 @@
-{"checked":"31 Dec 2026","daily":[["31 Dec 2026","1,731","429","62","31","14","5"],["30 Dec 2026","1,700","415","57","47","13","6"],["28 Dec 2026","1,653","402","51","90","20","4"],["24 Dec 2026","1,563","382","47"]],"programs":[["MSR seating pass","1.18","9.32","9.00","13.1%","435","24"],["GOY in person","6.07","16.70","22.00","27.6%","21","7"],["GOY online","0.01","3.58","6.00","0.2%","337","2"]],"annadanam":[["All campaigns together","9,01,78,204","","21,00,000","30,00,00,000","0.7%","151","Running. Raised is worked out from 0.7% of goal shown on the page","https://mahashivarathri.org/en/mahashivratri-contribution"],["Tamil Nadu & Kerala","4,09,30,408","4,38,50,000","","","","","2027 pages by centre, see below"],["APT (Andhra & Telangana)","1,32,35,257","1,44,00,000","","","","","2027 page not read yet"],["Karnataka","85,59,796","96,21,111","","","","","2027 page not read yet"],["Delhi & NCR","81,24,774","1,40,50,000","","","","","2027 page not read yet"],["Mumbai","65,12,278","58,30,000","","","","","2027 page not read yet"],["Maharashtra","38,05,264","32,15,000","","","","","2027 page not read yet"],["Gujarat","21,07,104","19,31,000","27,237","","","","Running"],["North Karnataka","15,24,092","8,25,000","","","","","2027 page not read yet"],["Madhya Pradesh","11,30,980","9,20,000","28,630","","","","Running"],["East India","10,79,842","","21,000","19,00,000","1.1%","6","Running. All of it from Bihar","https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-east-india-2027"],["Rajasthan","8,32,531","","","","","","2027 page not read yet"],["Punjab","6,78,358","","","","","","2027 page not read yet"],["Haryana","4,59,030","","","","","","2027 page not read yet"],["Uttar Pradesh","4,56,507","","","","","","2027 page not read yet"],["Goa","3,31,070","3,55,000","0","","","","Page open, nothing raised yet"],["Uttarakhand","3,01,302","","","","","","2027 page not read yet"],["Himachal Pradesh","55,460","","","","","","2027 page not read yet"],["Jammu & Kashmir","53,050","","","","","","2027 page not read yet"],["North MSR Gulmohar","1,101","","","","","","2027 page not read yet"],["TN West (centre pages)","","47,25,000","1,311","","","24","Running, 23 centres. Page showed two different goals, so left blank","https://mahashivarathri.org/en/mahashivratri-contribution/campaigns/mahashivratri-tamil-nadu-west-2027"],["TN North: Arcot","","","0","","","","Page open, nothing raised yet","https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-arcot-2027"],["TN North: Arni","","","0","","","","Page open, nothing raised yet","https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-arni-2027"],["TN North: Cheyyar","","","0","","","","Page open, nothing raised yet","https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-cheyyar-2027"],["TN North: Chithoor","","","0","","","","Page open, nothing raised yet","https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-chithoor-2027"],["TNK Medical Team","","","0","","","","Page open, nothing raised yet","https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-medical-team-2027"]],"forms":[["MSR Seating, India","MSR seating","Live","Live","29 Jul 2026"],["MSR Seating, Overseas","MSR seating","Live","Live","1 Sep 2026"],["MSR Seating, SSB","MSR seating","Not live","Development"],["TNK Free Seating (Palar)","MSR seating","Not live","In Development","1 Jan 2027"],["Complimentary Seating","MSR seating","Not live","Yet to develop","15 Dec 2026"],["MSR Volunteering","Volunteering","Live","Live","15 Aug 2026"],["GOY In person","GOY in person","Live","Live","29 Jul 2026"],["GOY In person, instalments","GOY in person","Live","Live","1 Oct 2026"],["GOY Online, India","GOY online","Live","Live","1 Oct 2026"],["GOY Online, Overseas","GOY online","Live","Live. Its sign-ups are not in the registration sheet yet","1 Oct 2026"],["Pancha Bhuta Kriya Online, India","GOY online","Not live","Yet to start"],["Pancha Bhuta Kriya Online, Overseas","GOY online","Not live","Yet to start"],["Ratham Darshan interest form","Ratham","Live","Live","Dec first week"],["Ratham Shiva Padma process","Ratham","Not live","Development"]],"posts":[{"platform":"Threads","handle":"sadhguruconnect.chandigarh","program":"GOY in person","title":"Prepare for Mahashivratri with In the Grace of Yoga, 3-7 March 2027","planned":"","posted":"2026-11-16","status":"Posted","link":"https://www.threads.com/@isha.foundation/post/DT-IukrEfjl/attending-mahashivratri-in-person-offers-a-tangible-experience-of-the-nights?hl=en","views":null,"likes":null,"comments":null},{"platform":"X","handle":"ishafoundation","program":"GOY in person","title":"Pancha Bhuta Kriya with Sadhguru, In the Grace of Yoga, 3-7 March 2027","planned":"","posted":"","status":"Posted","link":"https://x.com/ishafoundation","views":null,"likes":null,"comments":null}],"live":false,"youtube":"off"}
+{
+"checked": "31 Dec 2026",
+"daily": [
+[
+"31 Dec 2026",
+"1,731",
+"429",
+"62",
+"31",
+"14",
+"5"
+],
+[
+"30 Dec 2026",
+"1,700",
+"415",
+"57",
+"47",
+"13",
+"6"
+],
+[
+"28 Dec 2026",
+"1,653",
+"402",
+"51",
+"90",
+"20",
+"4"
+],
+[
+"24 Dec 2026",
+"1,563",
+"382",
+"47"
+]
+],
+"programs": [
+[
+"MSR seating pass",
+"1.18",
+"9.32",
+"9.00",
+"13.1%",
+"435",
+"24"
+],
+[
+"GOY in person",
+"6.07",
+"16.70",
+"22.00",
+"27.6%",
+"21",
+"7"
+],
+[
+"GOY online",
+"0.01",
+"3.58",
+"6.00",
+"0.2%",
+"337",
+"2"
+]
+],
+"annadanam": [
+[
+"All campaigns together",
+"9,01,78,204",
+"",
+"21,00,000",
+"30,00,00,000",
+"0.7%",
+"151",
+"Running. Raised is worked out from 0.7% of goal shown on the page",
+"https://mahashivarathri.org/en/mahashivratri-contribution"
+],
+[
+"Tamil Nadu & Kerala",
+"4,09,30,408",
+"4,38,50,000",
+"",
+"",
+"",
+"",
+"2027 pages by centre, see below"
+],
+[
+"APT (Andhra & Telangana)",
+"1,32,35,257",
+"1,44,00,000",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Karnataka",
+"85,59,796",
+"96,21,111",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Delhi & NCR",
+"81,24,774",
+"1,40,50,000",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Mumbai",
+"65,12,278",
+"58,30,000",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Maharashtra",
+"38,05,264",
+"32,15,000",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Gujarat",
+"21,07,104",
+"19,31,000",
+"27,237",
+"",
+"",
+"",
+"Running"
+],
+[
+"North Karnataka",
+"15,24,092",
+"8,25,000",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Madhya Pradesh",
+"11,30,980",
+"9,20,000",
+"28,630",
+"",
+"",
+"",
+"Running"
+],
+[
+"East India",
+"10,79,842",
+"",
+"21,000",
+"19,00,000",
+"1.1%",
+"6",
+"Running. All of it from Bihar",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-east-india-2027"
+],
+[
+"Rajasthan",
+"8,32,531",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Punjab",
+"6,78,358",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Haryana",
+"4,59,030",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Uttar Pradesh",
+"4,56,507",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Goa",
+"3,31,070",
+"3,55,000",
+"0",
+"",
+"",
+"",
+"Page open, nothing raised yet"
+],
+[
+"Uttarakhand",
+"3,01,302",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Himachal Pradesh",
+"55,460",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"Jammu & Kashmir",
+"53,050",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"North MSR Gulmohar",
+"1,101",
+"",
+"",
+"",
+"",
+"",
+"2027 page not read yet"
+],
+[
+"TN West (centre pages)",
+"",
+"47,25,000",
+"1,311",
+"",
+"",
+"24",
+"Running, 23 centres. Page showed two different goals, so left blank",
+"https://mahashivarathri.org/en/mahashivratri-contribution/campaigns/mahashivratri-tamil-nadu-west-2027"
+],
+[
+"TN North: Arcot",
+"",
+"",
+"0",
+"",
+"",
+"",
+"Page open, nothing raised yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-arcot-2027"
+],
+[
+"TN North: Arni",
+"",
+"",
+"0",
+"",
+"",
+"",
+"Page open, nothing raised yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-arni-2027"
+],
+[
+"TN North: Cheyyar",
+"",
+"",
+"0",
+"",
+"",
+"",
+"Page open, nothing raised yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-cheyyar-2027"
+],
+[
+"TN North: Chithoor",
+"",
+"",
+"0",
+"",
+"",
+"",
+"Page open, nothing raised yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-chithoor-2027"
+],
+[
+"TNK Medical Team",
+"",
+"",
+"0",
+"",
+"",
+"",
+"Page open, nothing raised yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-medical-team-2027"
+]
+],
+"forms": [
+[
+"MSR Seating, India",
+"MSR seating",
+"Live",
+"Live",
+"29 Jul 2026"
+],
+[
+"MSR Seating, Overseas",
+"MSR seating",
+"Live",
+"Live",
+"1 Sep 2026"
+],
+[
+"MSR Volunteering",
+"Volunteering",
+"Live",
+"Live",
+"15 Aug 2026"
+],
+[
+"GOY In person",
+"GOY in person",
+"Live",
+"Live",
+"29 Jul 2026"
+],
+[
+"GOY In person, instalments",
+"GOY in person",
+"Live",
+"Live",
+"1 Oct 2026"
+],
+[
+"GOY Online, India",
+"GOY online",
+"Live",
+"Live",
+"1 Oct 2026"
+],
+[
+"GOY Online, Overseas",
+"GOY online",
+"Live",
+"Live. Its sign-ups are not in the registration sheet yet",
+"1 Oct 2026"
+],
+[
+"Ratham Darshan interest form",
+"Ratham",
+"Live",
+"Live",
+"Dec first week"
+],
+[
+"Ratham Shiva Padma process",
+"Ratham",
+"Not live",
+"Development"
+]
+],
+"posts": [
+{
+"platform": "Threads",
+"handle": "sadhguruconnect.chandigarh",
+"program": "GOY in person",
+"title": "Prepare for Mahashivratri with In the Grace of Yoga, 3-7 March 2027",
+"planned": "",
+"posted": "2026-11-16",
+"status": "Posted",
+"link": "https://www.threads.com/@isha.foundation/post/DT-IukrEfjl/attending-mahashivratri-in-person-offers-a-tangible-experience-of-the-nights?hl=en",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Seen on this Threads page. View count not public."
+},
+{
+"platform": "X",
+"handle": "ishafoundation",
+"program": "GOY in person",
+"title": "Pancha Bhuta Kriya with Sadhguru, In the Grace of Yoga, 3-7 March 2027",
+"planned": "",
+"posted": "",
+"status": "Posted",
+"link": "https://x.com/ishafoundation",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Seen in a search copy of the profile, exact date not shown."
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "GOY in person",
+"title": "In the grace of yoga",
+"planned": "",
+"posted": "2026-11-07",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/xL5TP_2uNBI",
+"views": 12494,
+"likes": 513,
+"comments": null,
+"notes": "Exact figures from the YouTube page"
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "GOY in person",
+"title": "Participants' Experiences of In the Grace of Yoga with Sadhguru",
+"planned": "",
+"posted": "2026-12-01",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/UA4wz9aE55c",
+"views": 28367,
+"likes": 457,
+"comments": null,
+"notes": "Exact figures from the YouTube page"
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "Maha Annadanam",
+"title": "Become a Bhikshuka: Support Maha Annadanam at Isha Yoga Center",
+"planned": "",
+"posted": "2026-12-17",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/cibqep_0pVI",
+"views": 3517,
+"likes": 214,
+"comments": null,
+"notes": "Exact figures from the YouTube page"
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "Annadanam, not MSR",
+"title": "This Pitru Paksha, Make an Offering of Annadanam",
+"planned": "",
+"posted": "2026-09-29",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/bmEjzSgkGUg",
+"views": 21337,
+"likes": 784,
+"comments": null,
+"notes": "Pitru Paksha Annadanam, not the MSR campaign"
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "Annadanam, not MSR",
+"title": "Annadanam during Pitru Paksha",
+"planned": "",
+"posted": "2026-10-04",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/aJCEzTCmO98",
+"views": 16904,
+"likes": 376,
+"comments": null,
+"notes": "Pitru Paksha Annadanam, not the MSR campaign"
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "Annadanam, not MSR",
+"title": "Annadanam on Mahalaya Amavasya (first)",
+"planned": "",
+"posted": "2026-10-09",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/gvx_40rlQ8c",
+"views": 6308,
+"likes": 255,
+"comments": null,
+"notes": "Mahalaya Amavasya Annadanam, not the MSR campaign"
+},
+{
+"platform": "YouTube",
+"handle": "Isha Foundation",
+"program": "Annadanam, not MSR",
+"title": "Annadanam on Mahalaya Amavasya (second)",
+"planned": "",
+"posted": "2026-10-10",
+"status": "Posted",
+"link": "https://www.youtube.com/shorts/TVg-Tp7Pwxs",
+"views": 11481,
+"likes": 1002,
+"comments": null,
+"notes": "Mahalaya Amavasya Annadanam, not the MSR campaign"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system for Mahashivratri (1)",
+"planned": "",
+"posted": "2026-12-27",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1167145379404972",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system for Mahashivratri (2)",
+"planned": "",
+"posted": "2026-12-27",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1036516058951624",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system for Mahashivratri (3)",
+"planned": "",
+"posted": "2026-12-27",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=4861797194053210",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Program highlights, limited spots (1)",
+"planned": "",
+"posted": "2026-12-28",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1701658768075278",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Program highlights, limited spots (2)",
+"planned": "",
+"posted": "2026-12-28",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=4482976798593035",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Program highlights, limited spots (3)",
+"planned": "",
+"posted": "2026-12-28",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1740380747600738",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India. Shown 100 to 999 times"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: 5-day residential program (1)",
+"planned": "",
+"posted": "2026-12-27",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1856829818929934",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running outside India. Shown 100 to 999 times"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: 5-day residential program (2)",
+"planned": "",
+"posted": "2026-12-28",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1126320020463255",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running outside India"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, outside India (1)",
+"planned": "",
+"posted": "2026-12-30",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=2431428681020000",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running outside India. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, outside India (2)",
+"planned": "",
+"posted": "2026-12-30",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1479965037633749",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running outside India. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, outside India (3)",
+"planned": "",
+"posted": "2026-12-30",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1981945689433597",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running outside India. 3 ads use this creative"
+}
+],
+"live": false,
+"youtube": "off"
+}
