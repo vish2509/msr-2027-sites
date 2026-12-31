@@ -165,22 +165,50 @@ export function campaign(M, P) {
   };
 }
 export const programOf = (t) => (/annadan|annadhan/i.test(t) ? 'Maha Annadanam' : /ratham|ratha yatra|shiva padma/i.test(t) ? 'Ratham' : /abhishekam/i.test(t) ? 'Adiyogi Abhishekam' : /grace of yoga|pancha bhuta/i.test(t) ? (/online/i.test(t) ? 'GOY online' : 'GOY in person') : /volunteer/i.test(t) ? 'Volunteering' : /seating|seat pass/i.test(t) ? 'MSR seating' : 'MSR general');
-const YT_TERMS = ['Isha Mahashivratri 2027', 'In the Grace of Yoga Sadhguru', 'Maha Annadanam Isha', 'Adiyogi Ratham'];
-export async function youtube(key, get = fetch) {
+const YT_CHANNELS = ['@sadhguru', '@ishafoundation', '@SadhguruTamil', '@SadhguruTelugu', '@SadhguruHindi', '@SadhguruKannada', '@soundsofisha'];
+const YT_Q = 'mahashivratri|"grace of yoga"|annadanam|ratham|abhishekam';
+const YT_TITLE = /mahashiv|maha ?shiv|shivrat|shivarat|शिवरात्र|சிவராத்திரி|శివరాత్రి|ಶಿವರಾತ್ರಿ|grace of yoga|annadan|annadhan|ratham|ratha yatra|abhishekam/i;
+const YT_DESC = /mahashiv\w* 2027|march 2027|grace of yoga|maha annadan|adiyogi ratham/i;
+const ytId = (l) => (String(l).match(/(?:v=|shorts\/|youtu\.be\/)([\w-]{11})/) || [])[1];
+// Isha's own channels only. known: video ids already listed in the sheet, so that their numbers stay fresh too.
+export async function youtube(key, known = [], get = fetch) {
   const api = async (path, q) => {
     const r = await get('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key }));
     if (!r.ok) throw new Error('YouTube answered ' + r.status);
     return (await r.json()).items || [];
   };
-  const ids = new Set();
-  for (const q of YT_TERMS) for (const x of await api('search', { part: 'id', type: 'video', order: 'date', maxResults: '50', publishedAfter: POSTS_SINCE + 'T00:00:00Z', q })) if (x.id && x.id.videoId) ids.add(x.id.videoId);
-  const all = [...ids], out = [];
+  const ids = new Set(known);
+  let ok = 0, last;
+  await Promise.all(YT_CHANNELS.map(async (h) => {
+    try {
+      const c = (await api('channels', { part: 'id', forHandle: h }))[0];
+      ok++;
+      if (!c) return;
+      for (const x of await api('search', { part: 'id', type: 'video', order: 'date', maxResults: '50', channelId: c.id, publishedAfter: POSTS_SINCE + 'T00:00:00Z', q: YT_Q })) if (x.id && x.id.videoId) ids.add(x.id.videoId);
+    } catch (e) { last = e; }
+  }));
+  if (!ok) throw last;
+  const all = [...ids], out = [], keep = new Set(known);
   for (let i = 0; i < all.length; i += 50) for (const v of await api('videos', { part: 'snippet,statistics', id: all.slice(i, i + 50).join(',') })) {
-    const s = v.snippet, st = v.statistics || {}, t = s.title + ' ' + (s.description || '').slice(0, 600);
-    if (!/isha|sadhguru|adiyogi/i.test(s.channelTitle + ' ' + t) || !/mahashivratri|shivratri|shivaratri|grace of yoga|annadan|annadhan|ratham|ratha yatra|abhishekam|msr/i.test(t)) continue;
-    out.push({ platform: 'YouTube', handle: s.channelTitle, program: programOf(t), title: s.title, planned: '', posted: (s.publishedAt || '').slice(0, 10), status: 'Posted', link: 'https://www.youtube.com/watch?v=' + v.id, views: NUM(st.viewCount), likes: NUM(st.likeCount), comments: NUM(st.commentCount) });
+    const s = v.snippet, st = v.statistics || {}, desc = (s.description || '').slice(0, 900), t = s.title + ' ' + desc;
+    if (!keep.has(v.id) && !YT_TITLE.test(s.title) && !YT_DESC.test(desc)) continue;
+    if (!keep.has(v.id) && /\b20(1\d|2[0-6])\b/.test(s.title) && !/2027/.test(t)) continue; // about an earlier year
+    let program = programOf(t);
+    if (program === 'Maha Annadanam' && !/maha annadan|mahashiv|bhikshuka/i.test(t)) program = 'Annadanam, not MSR';
+    out.push({ id: v.id, platform: 'YouTube', handle: s.channelTitle, program, title: s.title, planned: '', posted: s.publishedAt ? new Date(Date.parse(s.publishedAt) + 330 * 60000).toISOString().slice(0, 10) : '', status: 'Posted', link: 'https://www.youtube.com/watch?v=' + v.id, views: NUM(st.viewCount), likes: NUM(st.likeCount), comments: NUM(st.commentCount) });
   }
   return out.sort((a, b) => (b.views || 0) - (a.views || 0));
+}
+// Fresh YouTube numbers go onto the sheet's rows (title and campaign stay as in the sheet); new videos are added.
+export function mergeYoutube(posts, yt) {
+  const by = new Map(yt.map((v) => [v.id, v])), seen = new Set();
+  const rows = posts.map((p) => {
+    const id = p.platform === 'YouTube' && ytId(p.link), v = id && by.get(id);
+    if (!v) return p;
+    seen.add(id);
+    return { ...p, views: v.views ?? p.views, likes: v.likes ?? p.likes, comments: v.comments ?? p.comments, posted: p.posted || v.posted };
+  });
+  return [...rows, ...yt.filter((v) => !seen.has(v.id))];
 }
 let cCache = { t: 0, v: null }, yCache = { t: 0, v: null, err: '' };
 async function campaignLive(env, request) {
@@ -202,20 +230,19 @@ async function campaignLive(env, request) {
   }
   C = { ...C, youtube: env.YOUTUBE_API_KEY ? 'on' : 'off' };
   if (env.YOUTUBE_API_KEY) {
-    const age = Date.now() - yCache.t; // one scan uses about 400 of YouTube's 10,000 daily units
+    const age = Date.now() - yCache.t; // one scan makes 7 searches (limit 100 a day)
     if (age > (yCache.v && !yCache.err ? 6 * 3600e3 : 900e3)) {
-      const store = typeof caches !== 'undefined' && caches.default, ck = new Request('https://cache.local/yt-posts-v1');
+      const store = typeof caches !== 'undefined' && caches.default, ck = new Request('https://cache.local/yt-posts-v2');
       const hit = store && (await store.match(ck));
       if (hit) yCache = { t: Date.now(), v: await hit.json(), err: '' };
       else {
         try {
-          yCache = { t: Date.now(), v: await youtube(env.YOUTUBE_API_KEY), err: '' };
+          yCache = { t: Date.now(), v: await youtube(env.YOUTUBE_API_KEY, (C.posts || []).filter((p) => p.platform === 'YouTube').map((p) => ytId(p.link)).filter(Boolean)), err: '' };
           if (store) await store.put(ck, new Response(JSON.stringify(yCache.v), { headers: { 'Cache-Control': 'max-age=21600' } }));
         } catch (e) { yCache = { t: Date.now(), v: yCache.v, err: String((e && e.message) || e).slice(0, 120) }; }
       }
     }
-    const id = (l) => (String(l).match(/(?:v=|shorts\/|youtu\.be\/)([\w-]{11})/) || [])[1], got = new Set((yCache.v || []).map((p) => id(p.link)));
-    C.posts = [...(yCache.v || []), ...(C.posts || []).filter((p) => !(p.platform === 'YouTube' && got.has(id(p.link))))];
+    C.posts = mergeYoutube(C.posts || [], yCache.v || []);
     if (yCache.err) { C.youtube = 'error'; C.youtube_error = yCache.err; }
   }
   return JSON.stringify(C);
