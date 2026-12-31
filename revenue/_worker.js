@@ -192,6 +192,7 @@ export async function youtube(key, known = [], get = fetch) {
   for (let i = 0; i < all.length; i += 50) for (const v of await api('videos', { part: 'snippet,statistics', id: all.slice(i, i + 50).join(',') })) {
     const s = v.snippet, st = v.statistics || {}, desc = (s.description || '').slice(0, 900), t = s.title + ' ' + desc;
     if (!keep.has(v.id) && !YT_TITLE.test(s.title) && !YT_DESC.test(desc)) continue;
+    if (!keep.has(v.id) && /sadhanapada/i.test(s.title)) continue; // a different program that mentions Mahashivratri
     if (!keep.has(v.id) && /\b20(1\d|2[0-6])\b/.test(s.title) && !/2027/.test(t)) continue; // about an earlier year
     let program = programOf(t);
     if (program === 'Maha Annadanam' && !/maha annadan|mahashiv|bhikshuka/i.test(t)) program = 'Annadanam, not MSR';
@@ -232,7 +233,7 @@ async function campaignLive(env, request) {
   if (env.YOUTUBE_API_KEY) {
     const age = Date.now() - yCache.t; // one scan makes 7 searches (limit 100 a day)
     if (age > (yCache.v && !yCache.err ? 6 * 3600e3 : 900e3)) {
-      const store = typeof caches !== 'undefined' && caches.default, ck = new Request('https://cache.local/yt-posts-v2');
+      const store = typeof caches !== 'undefined' && caches.default, ck = new Request('https://cache.local/yt-posts-v3');
       const hit = store && (await store.match(ck));
       if (hit) yCache = { t: Date.now(), v: await hit.json(), err: '' };
       else {
