@@ -13,10 +13,38 @@ tfoot td{font-weight:700;border-bottom:0}.bar{height:8px;background:#1c2742;bord
 .note{color:var(--mut);font-size:12.5px;margin-top:10px}.wrap{overflow-x:auto}
 .yyttl{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}.yyttl h2{margin:0}.daypill{display:inline-flex;flex-direction:column;align-items:flex-end;background:#7c4ddb;color:#fff;padding:8px 16px;border-radius:12px;line-height:1.2}.daypill b{font-size:18px}.daypill small{font-size:12.5px;color:#fff!important;opacity:.95}
 .pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}.pc h3{margin:0;font-size:15px}.pc .big{margin:2px 0 0}.pr{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:5px 0;border-top:1px solid var(--line)}.pr span{color:var(--mut)}.pr b{text-align:right}.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:8px;margin:6px 0 8px}.tag.good{background:#17382c}.tag.bad{background:#43212a}.pc svg{display:block;width:100%;height:auto;margin:8px 0 2px}@media(max-width:520px){.tight th,.tight td{padding:7px 5px;font-size:13px}}
+.tabs{display:flex;gap:8px;margin:12px 0 14px}.tabs button{font:inherit;font-weight:600;font-size:14px;color:var(--mut);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 16px;cursor:pointer}.tabs button.on{color:#fff;background:#7c4ddb;border-color:#7c4ddb}[hidden]{display:none!important}.lv{font-weight:700}#cam a{color:var(--blue)}#cam td{vertical-align:top}.warn{border-left:3px solid var(--gold)}
 </style></head><body><div class="w">
 <div class="eyebrow">Mahashivratri 2027 · Leadership</div><h1>Revenue dashboard</h1>
-<div class="sub" id="sub"></div><div id="m"></div></div>
+<nav class="tabs"><button data-t="rev">Revenue</button><button data-t="cam">Campaign monitor</button></nav><div id="rev"><div class="sub" id="sub"></div><div id="m"></div></div><div id="cam" hidden></div></div>
 <script>
+// Campaign monitor tab
+(()=>{const $=i=>document.getElementById(i);let loaded=false;
+const show=()=>{const c=location.hash==='#campaign';$('cam').hidden=!c;$('rev').hidden=c;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',(b.dataset.t==='cam')===c));if(c&&!loaded){loaded=true;load()}};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.t==='cam'?'campaign':''});addEventListener('hashchange',show);
+async function load(){$('cam').innerHTML='<div class="card">Loading…</div>';try{$('cam').innerHTML=campaignView(await(await fetch('campaign.json?v='+Date.now(),{cache:'no-store'})).json())}catch(e){loaded=false;$('cam').innerHTML='<div class="card bad">Could not load the campaign monitor.</div>'}}
+document.addEventListener('DOMContentLoaded',show);})();
+function campaignView(C){
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),f=n=>n==null?'–':Number(n).toLocaleString('en-IN'),d=x=>x===''||x==null?'–':e(x),url=l=>/^https:\/\//.test(l||'')?e(l):'';
+const tb=(h,rows)=>`<div class="card wrap"><table class="tight"><thead><tr>${h.map(x=>'<th>'+x).join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(x=>'<td>'+x).join('')+'</tr>').join('')}</tbody></table></div>`;
+const A=C.annadanam||[],all=A.find(r=>/^All campaigns/.test(r[0]))||[],forms=C.forms||[],nl=forms.filter(r=>r[2]!=='Live'),P=C.posts||[],posted=P.filter(p=>p.status==='Posted'),plan=P.filter(p=>p.status!=='Posted'),sum=(a,k)=>a.some(p=>p[k]!=null)?a.reduce((s,p)=>s+(p[k]||0),0):null;
+const card=(l,v,s,c)=>`<div class="card"><div class="lbl">${l}</div><div class="big ${c||''}">${v}</div><div class="lbl">${s}</div></div>`;
+let h=`<div class="sub">Checked ${d(C.checked)}${C.live?' · live from the revenue sheet':' · saved copy'+(C.live_error?', because '+e(C.live_error):'')}</div><h2>At a glance</h2><div class="grid">`+
+card('Annadanam raised online, 2027',all[3]?'about ₹'+e(all[3]):'–',(all[5]?e(all[5])+' of the ₹'+e(all[4])+' goal':'')+(all[6]?' · '+e(all[6])+' supporters':''),'gold')+
+card('Registration forms',(forms.length-nl.length)+' live',nl.length+' not live yet',nl.length?'':'good')+
+card('Posts listed since 1 Aug',f(posted.length),plan.length?plan.length+' planned, not posted':'no posting plan added yet')+
+card('Views on those posts',f(sum(posted,'views')),sum(posted,'views')==null?'YouTube and Instagram not connected yet':'where the platform shows views')+`</div>`;
+const D=(C.daily||[]).slice();if(D.length)h+=`<h2>Daily registrations</h2>`+tb(['Date','Seating pass (paid)','GOY in person','GOY online'],D.map(r=>[e(r[0]),...[1,2,3].map(i=>`<b>${d(r[i])}</b>${r[i+3]?` <span class="good">+${e(r[i+3])}</span>`:''}`)]))+`<div class="note">The green figure is the change since the entry below it, which can cover more than one day.</div>`;
+if((C.programs||[]).length)h+=`<h2>Where each program stands (₹ crore)</h2>`+tb(['Program','So far','Likely finish','Plan A','Needed per day','Recent pace'],C.programs.map(r=>[e(r[0]),d(r[1]),'<b>'+d(r[2])+'</b>',d(r[3]),d(r[5]),d(r[6])]));
+if(A.length)h+=`<h2>Maha Annadanam campaigns (₹, online pages)</h2>`+tb(['Campaign','2026 raised','2027 so far','2027 goal'],A.map(r=>[(url(r[8])?`<a href="${url(r[8])}" target="_blank" rel="noopener">${e(r[0])}</a>`:e(r[0]))+`<div class="lbl">${e(r[7])}</div>`,d(r[1]),'<b>'+d(r[3])+'</b>',d(r[4])]))+`<div class="note">Online campaign pages only. Cheques, bank transfers and overseas donations are not included, so this is far below the full Annadanam total.</div>`;
+if(forms.length)h+=`<h2>Registration forms: live or not</h2>`+tb(['Form','Program','Live?','Planned go-live'],[...nl,...forms.filter(r=>r[2]==='Live')].map(r=>[e(r[0])+(r[3]&&r[3].length>25?`<div class="lbl">${e(r[3])}</div>`:''),e(r[1]),`<span class="lv ${r[2]==='Live'?'good':'bad'}">${e(r[2])}</span>`,d(r[4])]));
+h+=`<h2>Social media posts since 1 Aug 2026</h2>`;
+const by=[...new Set(posted.map(p=>p.program))].map(p=>{const a=posted.filter(x=>x.program===p);return[e(p),f(a.length),f(plan.filter(x=>x.program===p).length),f(sum(a,'views')),f(sum(a,'likes')),f(sum(a,'comments'))]});
+if(C.youtube!=='on')h+=`<div class="card warn">${C.youtube==='error'?'YouTube did not answer: '+e(C.youtube_error):'YouTube is not connected yet, so its posts and views are missing here.'} Instagram also needs an official connection.</div><div style="height:10px"></div>`;
+if(by.length)h+=tb(['Program','Posted','Not posted','Views','Likes','Comments'],by)+'<div style="height:12px"></div>';
+const list=[...plan,...posted].slice(0,60);
+h+=list.length?tb(['Post','Program','Date','Status','Views','Likes'],list.map(p=>[(url(p.link)?`<a href="${url(p.link)}" target="_blank" rel="noopener">${e(p.title)}</a>`:e(p.title))+`<div class="lbl">${e(p.platform)} · ${e(p.handle)}</div>`,e(p.program),d(p.posted||p.planned),`<span class="lv ${p.status==='Posted'?'good':'bad'}">${e(p.status)}</span>`,f(p.views),f(p.likes)])):'<div class="card">No posts listed yet.</div>';
+return h+`<div class="note">Only posts that were found or listed in the Campaign Posts tab are shown. A post missing here may still be online.</div>`;}
 // Prediction: how each program could finish, from the way 2025 and 2026 sold day by day. Pattern, seat limits and targets are in plan.json.
 function forecast(D,P){
   const d=Math.max(0,Math.min(P.start,D.days)),row=x=>P.pattern[P.start-x],end=P.pattern[P.pattern.length-1];

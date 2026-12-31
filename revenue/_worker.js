@@ -151,6 +151,75 @@ async function live(env) {
   cache = { t: Date.now(), body: JSON.stringify(build(S, ST)) };
   return cache.body;
 }
+
+// ---- Campaign monitor: reads the "Campaign Monitor" and "Campaign Posts" tabs of the revenue sheet, plus YouTube when a key is set. ----
+const REVENUE_SHEET_ID = '1A8UAO7f0HVJMRuN5qb3SeUERcD6RgW1PX0kZcGRZFho';
+const POSTS_SINCE = '2026-08-01';
+export function campaign(M, P) {
+  const sec = (re) => { const i = M.findIndex((r) => re.test((r && r[0]) || '')); const out = []; if (i < 0) return out; for (let j = i + 2; M[j] && M[j][0] && !/^\d\. /.test(M[j][0]); j++) out.push(M[j].map((c) => (c == null ? '' : String(c)))); return out; };
+  const chk = M.find((r) => r && r[0] === 'Last checked');
+  const H = (P[0] || []).map((h) => String(h).trim()), col = (r, n) => String(r[H.indexOf(n)] ?? '').trim();
+  return {
+    checked: chk ? chk[1] : '', daily: sec(/^1\. /), programs: sec(/^2\. /), annadanam: sec(/^3\. /), forms: sec(/^4\. /),
+    posts: P.slice(1).filter((r) => r && r[0]).map((r) => ({ platform: col(r, 'Platform'), handle: col(r, 'Handle'), program: col(r, 'Program'), title: col(r, 'Post or campaign'), planned: col(r, 'Planned date'), posted: col(r, 'Posted date'), status: col(r, 'Status'), link: col(r, 'Link'), views: NUM(col(r, 'Views')), likes: NUM(col(r, 'Likes')), comments: NUM(col(r, 'Comments')) })),
+  };
+}
+export const programOf = (t) => (/annadan|annadhan/i.test(t) ? 'Maha Annadanam' : /ratham|ratha yatra|shiva padma/i.test(t) ? 'Ratham' : /abhishekam/i.test(t) ? 'Adiyogi Abhishekam' : /grace of yoga|pancha bhuta/i.test(t) ? (/online/i.test(t) ? 'GOY online' : 'GOY in person') : /volunteer/i.test(t) ? 'Volunteering' : /seating|seat pass/i.test(t) ? 'MSR seating' : 'MSR general');
+const YT_TERMS = ['Isha Mahashivratri 2027', 'In the Grace of Yoga Sadhguru', 'Maha Annadanam Isha', 'Adiyogi Ratham'];
+export async function youtube(key, get = fetch) {
+  const api = async (path, q) => {
+    const r = await get('https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams({ ...q, key }));
+    if (!r.ok) throw new Error('YouTube answered ' + r.status);
+    return (await r.json()).items || [];
+  };
+  const ids = new Set();
+  for (const q of YT_TERMS) for (const x of await api('search', { part: 'id', type: 'video', order: 'date', maxResults: '50', publishedAfter: POSTS_SINCE + 'T00:00:00Z', q })) if (x.id && x.id.videoId) ids.add(x.id.videoId);
+  const all = [...ids], out = [];
+  for (let i = 0; i < all.length; i += 50) for (const v of await api('videos', { part: 'snippet,statistics', id: all.slice(i, i + 50).join(',') })) {
+    const s = v.snippet, st = v.statistics || {}, t = s.title + ' ' + (s.description || '').slice(0, 600);
+    if (!/isha|sadhguru|adiyogi/i.test(s.channelTitle + ' ' + t) || !/mahashivratri|shivratri|shivaratri|grace of yoga|annadan|annadhan|ratham|ratha yatra|abhishekam|msr/i.test(t)) continue;
+    out.push({ platform: 'YouTube', handle: s.channelTitle, program: programOf(t), title: s.title, planned: '', posted: (s.publishedAt || '').slice(0, 10), status: 'Posted', link: 'https://www.youtube.com/watch?v=' + v.id, views: NUM(st.viewCount), likes: NUM(st.likeCount), comments: NUM(st.commentCount) });
+  }
+  return out.sort((a, b) => (b.views || 0) - (a.views || 0));
+}
+let cCache = { t: 0, v: null }, yCache = { t: 0, v: null, err: '' };
+async function campaignLive(env, request) {
+  let C;
+  if (cCache.v && Date.now() - cCache.t < 60000) C = { ...cCache.v };
+  else {
+    try {
+      const tok = await token(env);
+      const rs = ["'Campaign Monitor'!A1:I120", "'Campaign Posts'!A1:M2000"];
+      const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${REVENUE_SHEET_ID}/values:batchGet?majorDimension=ROWS&` + rs.map((n) => 'ranges=' + encodeURIComponent(n)).join('&'), { headers: { Authorization: 'Bearer ' + tok } });
+      if (!r.ok) throw new Error(r.status === 403 ? 'the revenue sheet is not shared with the website yet' : 'sheet read failed ' + r.status);
+      const j = await r.json();
+      C = { ...campaign(j.valueRanges[0].values || [], j.valueRanges[1].values || []), live: true };
+      cCache = { t: Date.now(), v: C };
+    } catch (e) {
+      C = await (await env.ASSETS.fetch(new URL('/campaign.json', request.url))).json();
+      C.live = false; C.live_error = String((e && e.message) || e).slice(0, 200);
+    }
+  }
+  C = { ...C, youtube: env.YOUTUBE_API_KEY ? 'on' : 'off' };
+  if (env.YOUTUBE_API_KEY) {
+    const age = Date.now() - yCache.t; // one scan uses about 400 of YouTube's 10,000 daily units
+    if (age > (yCache.v && !yCache.err ? 6 * 3600e3 : 900e3)) {
+      const store = typeof caches !== 'undefined' && caches.default, ck = new Request('https://cache.local/yt-posts-v1');
+      const hit = store && (await store.match(ck));
+      if (hit) yCache = { t: Date.now(), v: await hit.json(), err: '' };
+      else {
+        try {
+          yCache = { t: Date.now(), v: await youtube(env.YOUTUBE_API_KEY), err: '' };
+          if (store) await store.put(ck, new Response(JSON.stringify(yCache.v), { headers: { 'Cache-Control': 'max-age=21600' } }));
+        } catch (e) { yCache = { t: Date.now(), v: yCache.v, err: String((e && e.message) || e).slice(0, 120) }; }
+      }
+    }
+    const id = (l) => (String(l).match(/(?:v=|shorts\/|youtu\.be\/)([\w-]{11})/) || [])[1], got = new Set((yCache.v || []).map((p) => id(p.link)));
+    C.posts = [...(yCache.v || []), ...(C.posts || []).filter((p) => !(p.platform === 'YouTube' && got.has(id(p.link))))];
+    if (yCache.err) { C.youtube = 'error'; C.youtube_error = yCache.err; }
+  }
+  return JSON.stringify(C);
+}
 export default {
   async fetch(request, env) {
     const u = new URL(request.url);
@@ -165,6 +234,9 @@ export default {
           return new Response(JSON.stringify(snap), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
         } catch (e2) { /* plain fallback below */ }
       }
+    }
+    if (u.pathname === '/campaign.json') {
+      try { return new Response(await campaignLive(env, request), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }); } catch (e) { /* plain file below */ }
     }
     return env.ASSETS.fetch(request);
   },
