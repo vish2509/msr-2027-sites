@@ -1046,7 +1046,7 @@ async function onLive({ env }) {
 // ---- Sign in with Google, checked against the "Kala Access" tab of the Execution Sheet.
 // google: false keeps the Cloudflare sign-in in charge; /login then only tests Google sign-in and the access list.
 // Turn google on BEFORE removing the Cloudflare sign-in: with it off, the site trusts Cloudflare's email header.
-const AUTH = { google: false, clientId: '1093241989506-46jb3kv1vu2u6php3dagt0eubbnjqspj.apps.googleusercontent.com', owners: ['maa.sandhya@sadhguru.org'], days: 7 };
+const AUTH = { google: true, clientId: '1093241989506-46jb3kv1vu2u6php3dagt0eubbnjqspj.apps.googleusercontent.com', owners: ['maa.sandhya@sadhguru.org'], days: 7 };
 const MAIL = 'Cf-Access-Authenticated-User-Email';
 const te = new TextEncoder();
 const b64s = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
