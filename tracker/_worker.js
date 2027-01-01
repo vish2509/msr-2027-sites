@@ -253,7 +253,7 @@ const areaCols = (row) => {
   return c;
 };
 const trackCols = (row) => {
-  const c = heads(row, { a: ['area'], t: ['action item'], o: ['owner'], due: ['planned end date'], s: ['status'], n: ['remarks'] });
+  const c = heads(row, { a: ['area'], t: ['action item'], o: ['owner'], due: ['planned end date'], s: ['status'], n: ['remarks'], md: ['date of meeting'], mt: ['meeting title'] });
   if ([c.a, c.t, c.o, c.due, c.s].some((x) => x < 0)) throw new Error('Tracker headings changed');
   return c;
 };
@@ -267,6 +267,7 @@ function readTask(src, c, r) {
     due: src === 'Area' ? parseDue(cell(r, c.rev)) || parseDue(cell(r, c.due)) : parseDue(cell(r, c.due)),
     s: FROM_SHEET[norm(st)] || (src === 'Area' ? 'Not started' : 'Pending'),
     n: hidden(note) ? '' : note,
+    ...(src === 'Tracker' && (cell(r, c.md) || cell(r, c.mt)) ? { md: parseDue(cell(r, c.md)), mt: hidden(cell(r, c.mt)) ? '' : cell(r, c.mt).replace(/\s*\(Kala draft[^)]*\)/i, '').replace(/^From meeting\s*"?|"$/gi, '').slice(0, 120) } : {}),
   };
 }
 async function sheetGet(env, tok, ranges, extra = '') {
@@ -387,16 +388,16 @@ async function onMilestone({ request, env }) {
   const g = await guard(request, env);
   if (g.err) return g.err;
   const { J, b } = g;
-  if (g.areas) return J({ error: 'Not available for this sign-in' }, 403);
   const t = clean(b.t, 400), m = clean(b.m, 20), y = clean(b.y, 6), isDone = b.done === true;
   if (!t || typeof b.done !== 'boolean') return J({ error: 'Bad request' }, 400);
   try {
     const tok = await token(env), [M] = await sheetGet(env, tok, ["'Monthly Milestone'!A1:K1000"]);
-    const c = heads(M[0], { t: ['milestone'], s: ['status'], d: ['actual date of completion'] });
+    const c = heads(M[0], { t: ['milestone'], a: ['area'], s: ['status'], d: ['actual date of completion'] });
     if (c.t < 0 || c.s < 0) throw new Error('Milestone headings changed');
     const hits = [];
     M.forEach((r, i) => i > 0 && norm(cell(r, c.t)) === norm(t) && norm(cell(r, 0)) === norm(m) && cell(r, 1) === y && hits.push(i + 1));
     if (hits.length !== 1) return J({ error: hits.length ? 'this milestone is listed more than once in the sheet' : 'this milestone is no longer in the sheet; refresh the page' }, 409);
+    if (g.areas && !(c.a >= 0 && msAreas(cell(M[hits[0] - 1], c.a)).some((a) => g.areas.map(norm).includes(a)))) return J({ error: 'This milestone is not assigned to your area' }, 403);
     const row = hits[0], data = [{ range: `'Monthly Milestone'!${colLetter(c.s)}${row}`, values: [[isDone ? 'done' : 'Pending']] }];
     if (c.d >= 0 && isDone && !cell(M[row - 1], c.d)) data.push({ range: `'Monthly Milestone'!${colLetter(c.d)}${row}`, values: [[istToday()]] });
     if (c.d >= 0 && !isDone) data.push({ range: `'Monthly Milestone'!${colLetter(c.d)}${row}`, values: [['']] });
@@ -463,12 +464,19 @@ function coordAreas(env, email) {
   return null; // not a coordinator: a team member
 }
 const inAreas = (areas, a) => !areas || areas.includes(String(a || '').trim().toLowerCase());
+// A monthly milestone can belong to several areas: "MSR - Traffic; MSR - Parking".
+const msAreas = (v) => String(v || '').split(/[;\n]/).map(norm).filter(Boolean);
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const monthEnd = (m, y) => { const i = MONTH_NAMES.indexOf(norm(m)); return i < 0 || !/^\d{4}$/.test(y) ? '' : new Date(Date.UTC(+y, i + 1, 0)).toISOString().slice(0, 10); };
 async function onMe({ request, env }) {
   const J = (o, s = 200) =>
     new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   const email = request.headers.get('Cf-Access-Authenticated-User-Email');
   if (!email) return J({ error: 'Sign-in required' }, 401);
-  const areas = coordAreas(env, email);
+  let areas = coordAreas(env, email);
+  // The core team can open any area's page to see what its coordinators see.
+  const view = !areas && AUTH.google, want = norm(new URL(request.url).searchParams.get('area'));
+  if (view) areas = want ? [want] : ['-'];
   if (!areas || !areas.length) return J({ error: 'This email is not set up as an area coordinator.' }, 403);
   const r = await env.ASSETS.fetch(new Request(new URL('/data.json', request.url)));
   const d = await r.json();
@@ -478,6 +486,7 @@ async function onMe({ request, env }) {
       const x = await execData(env, new URL(request.url).searchParams.has('fresh'));
       d.tracker = x.tracker;
       d.area = x.area;
+      d.milestones = x.milestones;
       d.asof = istToday();
       updates = x.req;
       live = true;
@@ -485,25 +494,43 @@ async function onMe({ request, env }) {
   }
   const names = new Map();
   const tasks = [];
+  const seen = new Map(), mine = new Set(areas.map(norm));
   const add = (src, x) => {
-    const k = String(x.a || '').trim().toLowerCase();
-    if (!areas.includes(k)) return;
+    const k = norm(x.a);
+    if (!mine.has(k)) return;
     if (!names.has(k)) names.set(k, String(x.a).trim());
-    tasks.push({ src, area: names.get(k), t: x.t, o: x.o || '', due: x.due || '', s: x.s || '', start: x.st || '', row: x.r || 0 });
+    const id = k + '|' + norm(x.t), was = seen.get(id), ref = { src: src === 'Meeting tracker' ? 'Tracker' : 'Area', row: x.r || 0 };
+    if (was && !was.at.some((y) => y.src === ref.src)) {
+      // The same task is in both tabs: one line here, saved to both.
+      was.at.push(ref);
+      was.src += ' + ' + src;
+      if (was.s === 'Done' && x.s !== 'Done') was.s = x.s;
+      was.due = was.due || x.due || '';
+      was.o = was.o || x.o || '';
+      was.start = was.start || x.st || '';
+      if (x.md || x.mt) Object.assign(was, { md: x.md, mt: x.mt });
+      return;
+    }
+    const t = { src, at: [ref], area: names.get(k), t: x.t, o: x.o || '', due: x.due || '', s: x.s || '', start: x.st || '', row: x.r || 0, ...(x.md || x.mt ? { md: x.md, mt: x.mt } : {}) };
+    tasks.push(t);
+    if (!was) seen.set(id, t);
   };
-  (d.tracker || []).forEach((x) => add('Tracker', x));
   (d.area || []).forEach((x) => add('Area plan', x));
+  (d.tracker || []).forEach((x) => add('Meeting tracker', x));
   const reqs = ((d.req && d.req.rows) || [])
     .filter((x) => areas.includes(String(x.n || '').trim().toLowerCase()))
     .map((x) => ({ area: x.n, group: x.g, coordinator: x.c || '', bud: x.bud || '', sh: x.sh || '', my: x.my || '', set: updates[x.g + '~' + x.n] || {} }));
   const label = new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [String(x.a || '').trim().toLowerCase(), String(x.a || '').trim()]));
-  for (const k of areas) if (!names.has(k)) names.set(k, label.get(k) || k);
+  for (const k of areas) if (!names.has(norm(k))) names.set(norm(k), label.get(k) || k);
+  for (const x of live ? d.milestones || [] : [])
+    for (const k of msAreas(x.a)) if (mine.has(k)) tasks.push({ src: 'Monthly milestone', ms: { m: x.m, y: x.y }, area: names.get(k), t: x.t, o: '', due: x.due || monthEnd(x.m, x.y), s: x.done ? 'Done' : 'Pending', start: '', row: 0 });
+  if (view && !want) return J({ pick: [...new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [norm(x.a), String(x.a || '').trim()])).values()].filter(Boolean).sort() });
   const log = execLog.filter((r) => areas.includes(String(r[3] || '').trim().toLowerCase())).slice(-15).reverse().map((r) => ({
     at: r[0], by: r[2] && r[2] !== 'MSR team' ? r[2] : String(r[1] || '').split('@')[0], task: r[4],
     what: String(r[8]).replace(/^[^:]*:\s*/, '').replace(/remarks were:.*$/, 'notes changed').replace(/; /g, ', '),
   }));
   const people = accCache.map ? [...accCache.map.values()].filter((x) => !x.core).flatMap((x) => x.areas.filter((a) => areas.includes(norm(a))).map((a) => ({ area: norm(a), name: x.name }))) : [];
-  return J({ live, name: env.WHO_NAME || '', log, people, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
+  return J({ live, name: env.WHO_NAME || '', log, people, view, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
 }
 async function guard(request, env) {
   const J = (o, s = 200) =>
@@ -701,14 +728,14 @@ async function execData(env, fresh) {
     return x;
   });
   const tracker = rows('Tracker', T, trackCols(T[0])), area = rows('Area', A, areaCols(A[0]));
-  const mh = (M[0] || []).map(norm), mC = mh.indexOf('milestone'), mS = mh.indexOf('status');
+  const mh = (M[0] || []).map(norm), mC = mh.indexOf('milestone'), mS = mh.indexOf('status'), mE = mh.indexOf('planned end date');
   if (mC < 0 || mS < 0) throw new Error('Milestone headings changed');
   const milestones = [];
   for (const row of M.slice(1)) {
     const t = String(row[mC] || '').trim();
     if (!t) continue;
     const st = norm(row[mS]);
-    milestones.push({ m: String(row[0] || ''), y: String(row[1] || '').trim(), t, a: String(row[3] || '').trim(), done: st === 'done', s: st || 'pending', days: null });
+    milestones.push({ m: String(row[0] || ''), y: String(row[1] || '').trim(), t, a: String(row[3] || '').trim(), due: mE < 0 ? '' : parseDue(cell(row, mE)), done: st === 'done', s: st || 'pending', days: null });
   }
   const req = {};
   for (const r of (S.R || []).slice(1)) {
