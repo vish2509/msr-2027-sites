@@ -1251,6 +1251,11 @@ async function onSign(request, env, u) {
     const to = backTo(u.searchParams.get('to'));
     return signPage('Sign in', `<h1>Kala · MSR 2027</h1><p>${u.searchParams.has('out') ? 'You are signed out.' : 'Sign in with your sadhguru.org Google account.'}</p><p><a class="b" href="/login/go?to=${esc(encodeURIComponent(to))}">Sign in with Google</a></p>`);
   }
+  if (u.pathname === '/login/go' && /^cal\.[\w-]{20,60}$/.test(u.searchParams.get('cal') || '')) {
+    // Ask Kala: the signed-in person lets this browser tab see free and busy times with their own Google permission. The pass lasts an hour and is never sent to Kala's server.
+    const q = new URLSearchParams({ client_id: AUTH.clientId, redirect_uri: u.origin + '/login/done', response_type: 'token', scope: 'https://www.googleapis.com/auth/calendar.freebusy', state: u.searchParams.get('cal'), login_hint: (await readSession(env, request)) || '' });
+    return go('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+  }
   if (u.pathname === '/login/go') {
     const rnd = b64s(crypto.getRandomValues(new Uint8Array(24))), nonce = b64s(await crypto.subtle.digest('SHA-256', te.encode(rnd)));
     const q = new URLSearchParams({ client_id: AUTH.clientId, redirect_uri: u.origin + '/login/done', response_type: 'id_token', scope: 'openid email', nonce, state: backTo(u.searchParams.get('to')), prompt: 'select_account' });
@@ -1260,7 +1265,8 @@ async function onSign(request, env, u) {
     return signPage('Signing in', `<h1 id="h">Signing you in…</h1><div id="m"></div><script>
 const q=new URLSearchParams(location.hash.slice(1)),t=q.get('id_token'),to=q.get('state')||'/';history.replaceState(null,'','/login/done');
 const show=(h,p)=>{document.getElementById('h').textContent=h;const m=document.getElementById('m');m.textContent='';const e=document.createElement('p');e.textContent=p;const a=document.createElement('a');a.className='b';a.href='/login';a.textContent='Try again';m.append(e,a)};
-if(!t)show('Sign-in was not completed',q.get('error')==='access_denied'?'You closed the Google page.':'Google did not send a sign-in. Please try again.');
+if(/^cal\\./.test(to)){const c=new BroadcastChannel('kala-cal');c.postMessage({state:to,token:q.get('access_token')||'',scope:q.get('scope')||'',error:q.get('error')||''});document.getElementById('h').textContent=q.get('access_token')?'Done. You can close this window.':'Calendar permission was not given';setTimeout(()=>window.close(),600)}
+else if(!t)show('Sign-in was not completed',q.get('error')==='access_denied'?'You closed the Google page.':'Google did not send a sign-in. Please try again.');
 else fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t,to})}).then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok)location.replace(j.to||'/');else show(j.title||'Sign-in did not work',j.error||'Please try again.')}).catch(()=>show('No connection','Please check the internet and try again.'));
 </script><noscript><p>Please turn on JavaScript.</p></noscript>`);
   if (u.pathname === '/login/test') {

@@ -1746,11 +1746,36 @@ async function kcalStart(text) {
   await kcalCheck();
 }
 async function kcalCheck() {
+  if (Date.now() > gpass.till) gpass = { token: '', till: 0 };
   const st = KCAL.st; st.cal = null; st.err = ''; kcalDraw();
   if (!st.date || !st.people.length) return;
   const sig = (st.sig = Math.random());
-  try { const j = await kpost('calendar', { who: st.people.map((x) => x.email), date: st.date, duration: st.dur }); if (st.sig === sig) st.cal = j; } catch (e) { if (st.sig === sig) st.err = e.message; }
+  try { const j = await kpost('calendar', { who: st.people.map((x) => x.email), date: st.date, duration: st.dur }); if (st.sig === sig) { st.cal = j; await gcalFill(st, j); } } catch (e) { if (st.sig === sig) st.err = e.message; }
   if (st.sig === sig) kcalDraw();
+}
+// Calendars not shared with Kala are read with the person's own Google permission, in this browser only.
+let gpass = { token: '', till: 0 };
+async function gcalFill(st, j) {
+  const miss = j.people.filter((p) => !p.ok);
+  if (!miss.length || !gpass.token || Date.now() > gpass.till) return j;
+  const r = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', { method: 'POST', headers: { Authorization: 'Bearer ' + gpass.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ timeMin: st.date + 'T00:00:00+05:30', timeMax: st.date + 'T23:59:59+05:30', timeZone: 'Asia/Kolkata', items: miss.map((p) => ({ id: p.email })) }) });
+  if (!r.ok) { gpass = { token: '', till: 0 }; throw new Error('Google did not allow the calendar check (' + r.status + '). Please try the button again.'); }
+  const C = Object.fromEntries(Object.entries((await r.json()).calendars || {}).map(([k, v]) => [k.toLowerCase(), v])), d0 = Date.parse(st.date + 'T00:00:00+05:30');
+  const hm = (t) => (t <= d0 ? '00:00' : t >= d0 + 86399000 ? '24:00' : new Date(t + 198e5).toISOString().slice(11, 16)), min = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  for (const p of miss) { const c = C[p.email.toLowerCase()]; if (c && !(c.errors || []).length) { p.ok = true; p.busy = (c.busy || []).map((x) => [hm(Date.parse(x.start)), hm(Date.parse(x.end))]); } }
+  j.free = j.free.filter((t) => !miss.some((p) => p.busy.some(([a, z]) => min(t) < min(z) && min(t) + st.dur > min(a))));
+  return j;
+}
+function gcalAllow() {
+  const state = 'cal.' + [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const ch = new BroadcastChannel('kala-cal');
+  ch.onmessage = (e) => {
+    if (e.data?.state !== state) return;
+    ch.close();
+    if (e.data.token) { gpass = { token: e.data.token, till: Date.now() + 33e5 }; kcalCheck(); }
+    else { KCAL.st.err = 'Google did not give the calendar permission.'; kcalDraw(); }
+  };
+  if (!window.open('/login/go?cal=' + state, 'kalacal', 'width=480,height=640')) { ch.close(); KCAL.st.err = 'The browser blocked the Google window. Please allow pop-ups for Kala.'; kcalDraw(); }
 }
 const clash = (st) => { if (!st.cal || !st.time) return []; const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), a = min(st.time), z = a + st.dur; return st.cal.people.filter((p) => p.busy.some(([x, y]) => a < min(y) && z > min(x))).map((p) => st.people.find((q) => q.email === p.email)?.name || p.email); };
 const gcalInvite = (st) => { const e = encodeURIComponent, a = st.date.replace(/-/g, '') + 'T' + st.time.replace(':', '') + '00', t = new Date(Date.parse(st.date + 'T' + st.time + ':00Z') + st.dur * 6e4).toISOString().slice(0, 19).replace(/[-:]/g, ''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${e('[MSR] ' + (st.topic || 'Meeting'))}&dates=${a}/${t}&ctz=Asia/Kolkata&add=${e(st.people.map((x) => x.email).join(','))}`; };
@@ -1760,13 +1785,13 @@ function kcalDraw() {
   const nm = (e) => st.people.find((x) => x.email === e)?.name || e, hit = clash(st), un = st.cal ? st.cal.people.filter((p) => !p.ok) : [];
   const asks = st.ask.map((f, i) => `<p>${f.people.length ? `Which person is “${esc(f.asked)}”?` : `I could not find “${esc(f.asked)}”. Type the name or email below.`}</p><div class="row wrap">${f.people.map((x, k) => `<button type="button" class="btn small" data-kc="pick" data-i="${i}" data-k="${k}">${esc(x.name)}<small style="margin-left:6px">${esc(x.email)}</small></button>`).join('')}</div>`).join('');
   const who = `<div class="row wrap" style="margin:8px 0">${st.people.map((x, i) => `<span class="tag purple">${esc(x.name)}${st.book && [EXEC_CAL.email, MEYYU_CAL.email].includes(x.email) ? '' : ` <button type="button" data-kc="drop" data-i="${i}" aria-label="Remove ${esc(x.name)}">×</button>`}</span>`).join('')}</div>`;
-  const busy = st.cal ? st.cal.people.map((p) => `<p><b>${esc(nm(p.email))}</b>: ${!p.ok ? 'this calendar is not shared with Kala, so I cannot see it.' : p.busy.length ? 'busy ' + p.busy.map(([a, z]) => (a === '00:00' && z === '24:00' ? 'all day' : hm12(a) + ' to ' + hm12(z))).join(', ') : 'nothing booked.'}</p>`).join('') : st.date && st.people.length && !st.err ? '<p>Checking the calendar…</p>' : '';
+  const busy = st.cal ? st.cal.people.map((p) => `<p><b>${esc(nm(p.email))}</b>: ${!p.ok ? (gpass.token ? 'I cannot see this calendar.' : 'not visible yet.') : p.busy.length ? 'busy ' + p.busy.map(([a, z]) => (a === '00:00' && z === '24:00' ? 'all day' : hm12(a) + ' to ' + hm12(z))).join(', ') : 'nothing booked.'}</p>`).join('') : st.date && st.people.length && !st.err ? '<p>Checking the calendar…</p>' : '';
   const free = st.cal && un.length < st.people.length ? (st.cal.free.length ? `<p>Free for ${un.length ? 'the calendars I can see' : 'everyone'}, 10 am to 6 pm:</p><div class="row wrap">${st.cal.free.map((t) => `<button type="button" class="btn small ${t === st.time ? 'primary' : 'soft'}" data-kc="time" data-t="${t}">${hm12(t)}</button>`).join('')}</div>` : '<p>No free time between 10 am and 6 pm that day.</p>') : '';
   const fld = (l, x) => `<label style="display:grid;gap:3px;font-size:12px">${l}${x}</label>`;
   const ready = st.topic && st.date && st.time && !st.ask.length && st.cal && !hit.length;
   box.innerHTML = st.done || `<p><b>${st.book ? 'New meeting. Please check before booking.' : 'Calendar for ' + (st.date ? full(st.date) : '')}</b></p>${asks}${who}
  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0">${st.book ? fld('Topic', `<input data-kf="topic" value="${esc(st.topic)}" maxlength="150" placeholder="What is it about?">`) : ''}${fld('Day', `<input type="date" data-kf="date" min="${today}" value="${esc(st.date)}">`)}${st.book ? fld('Time', `<input type="time" data-kf="time" value="${esc(st.time)}">`) : ''}${fld('Length', `<select data-kf="dur">${[15, 30, 45, 60, 90, 120].map((x) => `<option value="${x}" ${x === st.dur ? 'selected' : ''}>${x} min</option>`).join('')}</select>`)}${fld('Add a person', '<input data-kf="who" placeholder="Name or email, then Enter">')}</div>
- ${!st.date ? '<p>Which day?</p>' : ''}${busy}${free}${hit.length ? `<p style="color:var(--red)"><b>${esc(hit.join(', '))} ${hit.length > 1 ? 'are' : 'is'} busy at ${hm12(st.time)}.</b> Please pick a free time above.</p>` : ''}${st.err ? `<p style="color:var(--red)">${esc(st.err)}</p>` : ''}
+ ${!st.date ? '<p>Which day?</p>' : ''}${busy}${un.length && !gpass.token ? '<button type="button" class="btn small" data-kc="allow" style="margin-bottom:8px">Check with my Google account</button>' : ''}${free}${hit.length ? `<p style="color:var(--red)"><b>${esc(hit.join(', '))} ${hit.length > 1 ? 'are' : 'is'} busy at ${hm12(st.time)}.</b> Please pick a free time above.</p>` : ''}${st.err ? `<p style="color:var(--red)">${esc(st.err)}</p>` : ''}
  ${st.book ? `<div class="row wrap" style="margin-top:10px"><button type="button" class="btn primary" data-kc="book" ${ready ? '' : 'disabled'}>Book in the MSR execution calendar</button>${ready ? `<a class="btn" target="_blank" rel="noopener" href="${esc(gcalInvite(st))}">Send invites from my calendar</a>` : ''}</div>${ready ? '<small>Use one of the two. Booking here blocks the time but does not email anyone. The second opens Google Calendar with everyone added.</small>' : ''}` : ''}`;
   if (st.book && !st.done && !st.topic && document.activeElement === document.body) box.querySelector('[data-kf=topic]')?.focus();
 }
@@ -1775,6 +1800,7 @@ document.addEventListener('click', async (e) => {
   if (!b || !st) return;
   const k = b.dataset.kc;
   if (k === 'pick') { const f = st.ask.splice(+b.dataset.i, 1)[0]; if (!st.people.some((x) => x.email === f.people[+b.dataset.k].email)) st.people.unshift(f.people[+b.dataset.k]); return kcalCheck(); }
+  if (k === 'allow') return gcalAllow();
   if (k === 'drop') { st.people.splice(+b.dataset.i, 1); return kcalCheck(); }
   if (k === 'time') { st.time = b.dataset.t; if (!st.book) { st.book = true; for (const c of [MEYYU_CAL, EXEC_CAL]) if (!st.people.some((x) => x.email === c.email)) st.people.push(c); return kcalCheck(); } return kcalDraw(); }
   if (k === 'book') {
