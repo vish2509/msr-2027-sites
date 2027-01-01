@@ -474,9 +474,16 @@ async function onMe({ request, env }) {
   const email = request.headers.get('Cf-Access-Authenticated-User-Email');
   if (!email) return J({ error: 'Sign-in required' }, 401);
   let areas = coordAreas(env, email);
-  // The core team can open any area's page to see what its coordinators see.
-  const view = !areas && AUTH.google, want = norm(new URL(request.url).searchParams.get('area'));
-  if (view) areas = want ? [want] : ['-'];
+  // The core team can look at Kala as one coordinator, or at one area. Coordinators never get this: their areas come only from the access list.
+  const view = !areas && AUTH.google, sp = new URL(request.url).searchParams, want = norm(sp.get('area')), as = norm(sp.get('as'));
+  let person = null, staff = [];
+  if (view) {
+    const all = await accessList(env).catch(() => new Map());
+    staff = [...all].filter(([, x]) => !x.core && x.areas.length).map(([e, x]) => ({ email: e, name: x.name || e, areas: x.areas }));
+    person = as ? staff.find((x) => x.email === as) : null;
+    if (as && !person) return J({ error: 'This person is not an active coordinator in the Kala Access list.' }, 404);
+    areas = person ? person.areas.map((a) => a.trim().toLowerCase()) : want ? [want] : ['-'];
+  }
   if (!areas || !areas.length) return J({ error: 'This email is not set up as an area coordinator.' }, 403);
   const r = await env.ASSETS.fetch(new Request(new URL('/data.json', request.url)));
   const d = await r.json();
@@ -487,6 +494,9 @@ async function onMe({ request, env }) {
       d.tracker = x.tracker;
       d.area = x.area;
       d.milestones = x.milestones;
+      d.esc = x.esc;
+      d.resolved = x.resolved;
+      d.mtg = x.mtg;
       d.asof = istToday();
       updates = x.req;
       live = true;
@@ -524,13 +534,16 @@ async function onMe({ request, env }) {
   for (const k of areas) if (!names.has(norm(k))) names.set(norm(k), label.get(k) || k);
   for (const x of live ? d.milestones || [] : [])
     for (const k of msAreas(x.a)) if (mine.has(k)) tasks.push({ src: 'Monthly milestone', ms: { m: x.m, y: x.y }, area: names.get(k), t: x.t, o: '', due: x.due || monthEnd(x.m, x.y), s: x.done ? 'Done' : 'Pending', start: '', row: 0 });
-  if (view && !want) return J({ pick: [...new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [norm(x.a), String(x.a || '').trim()])).values()].filter(Boolean).sort() });
+  if (view && !want && !person) return J({ staff, pick: [...new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [norm(x.a), String(x.a || '').trim()])).values()].filter(Boolean).sort() });
   const log = execLog.filter((r) => areas.includes(String(r[3] || '').trim().toLowerCase())).slice(-15).reverse().map((r) => ({
     at: r[0], by: r[2] && r[2] !== 'MSR team' ? r[2] : String(r[1] || '').split('@')[0], task: r[4],
     what: String(r[8]).replace(/^[^:]*:\s*/, '').replace(/remarks were:.*$/, 'notes changed').replace(/; /g, ', '),
   }));
   const people = accCache.map ? [...accCache.map.values()].filter((x) => !x.core).flatMap((x) => x.areas.filter((a) => areas.includes(norm(a))).map((a) => ({ area: norm(a), name: x.name }))) : [];
-  return J({ live, name: env.WHO_NAME || '', log, people, view, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
+  const inMine = (a) => mine.has(norm(a));
+  const esc = (d.esc || []).filter((e) => inMine(e.area)).map((e) => ({ area: e.area, title: e.title, detail: e.detail, severity: e.severity, needed_by: e.needed_by, by: e.name, at: e.at, done: e.title in (d.resolved || {}) ? d.resolved[e.title] : /^(resolved|closed|done)$/i.test(e.st || ''), note: e.note || '' })).reverse();
+  const mtgs = (d.mtg || []).filter((q) => inMine(q.area)).slice(-20).reverse();
+  return J({ live, name: person ? person.name : env.WHO_NAME || '', log, people, view, person: person && person.email, esc, mtgs, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
 }
 async function guard(request, env) {
   const J = (o, s = 200) =>
@@ -711,7 +724,7 @@ async function execData(env, fresh) {
     if (!r.ok) throw new Error('Google read ' + r.status);
     tabNames = { t: Date.now(), list: ((await r.json()).sheets || []).map((x) => x.properties.title) };
   }
-  const want = [['T', 'Tracker', 'A1:N4000'], ['A', AREA_TAB, 'A1:Q4000'], ['M', 'Monthly Milestone', 'A1:K1000'], ['U', 'Coordinator Updates', 'A1:I5000'], ['R', 'Requirement Updates', 'A1:G3000'], ['E', 'Escalations', 'A1:K2000'], ['X', 'Escalation Updates', 'A1:G2000']].filter((w) => tabNames.list.includes(w[1]));
+  const want = [['T', 'Tracker', 'A1:N4000'], ['A', AREA_TAB, 'A1:Q4000'], ['M', 'Monthly Milestone', 'A1:K1000'], ['U', 'Coordinator Updates', 'A1:I5000'], ['R', 'Requirement Updates', 'A1:G3000'], ['E', 'Escalations', 'A1:K2000'], ['X', 'Escalation Updates', 'A1:G2000'], ['Q', 'Meeting Requests', 'A1:N2000']].filter((w) => tabNames.list.includes(w[1]));
   const got = await sheetGet(env, tok, want.map((w) => `'${w[1]}'!${w[2]}`)), S = {};
   want.forEach((w, i) => (S[w[0]] = got[i]));
   const T = S.T || [], A = S.A || [], M = S.M || [];
@@ -742,10 +755,11 @@ async function execData(env, fresh) {
     const m = String(r[4] || '').match(/^(Requirement|Budget) \((.+)\)$/);
     if (m && r[3]) (req[m[2] + '~' + r[3]] = req[m[2] + '~' + r[3]] || {})[m[1] === 'Budget' ? 'bud' : 'req'] = r[5] === 'Done' ? 'in' : 'pending';
   }
-  const esc = (S.E || []).slice(1).filter((r) => r[5]).map((r) => ({ title: r[5], detail: hidden(r[6] || '') ? 'Details are in the sheet.' : r[6] || '', area: r[3] || '', severity: r[4] || '', from: r[7] || '', needed_by: r[8] || '', name: r[2] || '', late: null }));
+  const esc = (S.E || []).slice(1).filter((r) => r[5]).map((r) => ({ title: r[5], detail: hidden(r[6] || '') ? 'Details are in the sheet.' : r[6] || '', area: r[3] || '', severity: r[4] || '', from: r[7] || '', needed_by: r[8] || '', name: r[2] || '', late: null, at: r[0] || '', st: r[9] || '', note: hidden(r[10] || '') ? '' : r[10] || '' }));
+  const mtg = (S.Q || []).slice(1).filter((r) => r[4]).map((r) => ({ area: r[3] || '', topic: r[4], date: r[6] || '', alt: r[7] || '', time: r[8] || '', dur: r[9] || '', by: r[2] || '', st: r[12] || 'Requested', note: hidden(r[13] || '') ? '' : r[13] || '' }));
   const resolved = {};
   for (const r of (S.X || []).slice(1)) if (r[4]) resolved[r[4]] = r[5] === 'Resolved';
-  execCache = { t: Date.now(), body: { configured: true, at: new Date().toISOString(), tracker, milestones, area, req, esc, resolved } };
+  execCache = { t: Date.now(), body: { configured: true, at: new Date().toISOString(), tracker, milestones, area, req, esc, resolved, mtg } };
   return execCache.body;
 }
 async function onExecution({ request, env }) {
@@ -804,6 +818,8 @@ async function onMeeting({ request, env }) {
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
+  execCache = { t: 0, body: null };
+  tabNames = { t: 0, list: [] };
   return J({ saved: 1 });
 }
 
@@ -811,8 +827,10 @@ async function onMeeting({ request, env }) {
 // with "Make changes to events". Only free times are ever returned, never event details.
 const CALSCOPE = 'https://www.googleapis.com/auth/calendar';
 const IST = '+05:30';
+const CAL_DEFAULT = 'msr.execution@sadhguru.org';
+const calId = (env) => env.CAL_ID || CAL_DEFAULT;
 const calCfg = (env) => ({
-  id: env.CAL_ID,
+  id: calId(env),
   h0: +(env.CAL_START_HOUR || 10),
   h1: +(env.CAL_END_HOUR || 18),
   days: String(env.CAL_DAYS || '1,2,3,4,5,6').split(',').map(Number), // 0=Sun
@@ -827,12 +845,12 @@ async function busy(env, tok, date) {
       timeMin: date + 'T00:00:00' + IST,
       timeMax: date + 'T23:59:59' + IST,
       timeZone: 'Asia/Kolkata',
-      items: [{ id: env.CAL_ID }],
+      items: [{ id: calId(env) }],
     }),
   });
   if (!r.ok) throw new Error('Calendar check failed (' + r.status + ')');
   const j = await r.json();
-  const c = (j.calendars || {})[env.CAL_ID] || {};
+  const c = (j.calendars || {})[calId(env)] || {};
   if (c.errors && c.errors.length) throw new Error('Calendar is not shared with the service account');
   return (c.busy || []).map((b) => [Date.parse(b.start), Date.parse(b.end)]);
 }
@@ -857,7 +875,7 @@ async function onSlots({ request, env }) {
     new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   const email = request.headers.get('Cf-Access-Authenticated-User-Email');
   if (!email) return J({ error: 'Sign-in required' }, 401);
-  if (!env.CAL_ID || !env.GOOGLE_SA_EMAIL || !env.GOOGLE_SA_KEY) return J({ configured: false, slots: [] });
+  if (!env.GOOGLE_SA_EMAIL || !env.GOOGLE_SA_KEY) return J({ configured: false, slots: [] });
   const u = new URL(request.url),
     date = u.searchParams.get('date'),
     dur = [15, 30, 45, 60, 90].includes(+u.searchParams.get('dur')) ? +u.searchParams.get('dur') : 30;
@@ -868,7 +886,7 @@ async function onSlots({ request, env }) {
     return J({ configured: true, slots: [], note: 'Choose a date in the next 90 days.' });
   try {
     const b = await busy(env, await token(env, CALSCOPE), date);
-    return J({ configured: true, date, dur, slots: freeSlots(cfg, date, dur, b), hours: cfg.h0 + ':00–' + cfg.h1 + ':00 IST' });
+    return J({ configured: true, date, dur, slots: freeSlots(cfg, date, dur, b), taken: freeSlots(cfg, date, dur, []).filter((t) => !freeSlots(cfg, date, dur, b).includes(t)), hours: cfg.h0 + ':00–' + cfg.h1 + ':00 IST' });
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
@@ -877,7 +895,6 @@ async function onBook({ request, env }) {
   const g = await guard(request, env);
   if (g.err) return g.err;
   const { J, email, b, ts } = g;
-  if (!env.CAL_ID) return J({ error: 'Booking is not set up yet' }, 500);
   const area = clean(b.area, 120),
     topic = clean(b.topic, 150),
     why = clean(b.why, 1500),
@@ -919,6 +936,8 @@ async function onBook({ request, env }) {
         HEAD_MTG,
       );
     } catch {}
+    execCache = { t: 0, body: null };
+    tabNames = { t: 0, list: [] };
     return J({ saved: 1, date, time, duration: dur });
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
