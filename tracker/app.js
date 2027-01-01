@@ -1672,22 +1672,166 @@ function kalaReply(query) {
     (items.length ? more('answerList', 'View matching tasks', JSON.stringify(f)) : '')
   );
 }
+// ---- Ask Kala: meetings and calendars, typed or spoken
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+function readMeeting(text) {
+  let q = ' ' + text.toLowerCase().replace(/[?!,]/g, ' ').replace(/\ba\.m\.?/g, 'am').replace(/\bp\.m\.?/g, 'pm').replace(/\bo'?clock\b/g, ' ').replace(/\.(?=\s|$)/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const talk = /\b(meeting|meet|call|review|discussion|appointment|slot)\b/, doing = /\b(fix|book|schedule|set ?up|arrange|plan|keep|block|create|put|make)\b/;
+  const book = doing.test(q) && talk.test(q);
+  if (!book && !(/\b(calendar|availability|available|free|busy)\b/.test(q) && !/\b(tasks?|overdue|milestones?|registrations?|volunteers?)\b/.test(q))) return null;
+  const cut = (re) => { const m = q.match(re); if (m) q = q.replace(m[0], ' | '); return m; };
+  let dur = 30, m;
+  if ((m = cut(/ (?:for |of )?(?:an? |one )?hour and a half /)) || (m = cut(/ (?:for )?(?:1\.5|one and a half) hours? /))) dur = 90;
+  else if (cut(/ (?:for )?half an? hour /)) dur = 30;
+  else if ((m = cut(/ (?:for )?(\d+|one|two|an?) hours? /))) dur = /^an?$/.test(m[1]) ? 60 : 60 * (+m[1] || NUMW[m[1]] || 1);
+  else if ((m = cut(/ (?:for )?(\d+|fifteen|thirty|forty five|sixty) ?(?:min|mins|minutes?) /))) dur = +m[1] || { fifteen: 15, thirty: 30, 'forty five': 45, sixty: 60 }[m[1]];
+  dur = [15, 30, 45, 60, 90, 120].reduce((a, b) => (Math.abs(b - dur) < Math.abs(a - dur) ? b : a));
+  let date = '';
+  const mk = (d, mo) => { const y = +today.slice(0, 4), iso = (yy) => `${yy}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return d > 31 || d < 1 ? '' : iso(y) < today ? iso(y + 1) : iso(y); };
+  const MN = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+  if (cut(/ (?:on )?(?:the )?day after tomorrow /)) date = add(today, 2);
+  else if (cut(/ (?:on )?tomorrow /)) date = add(today, 1);
+  else if (cut(/ today | tonight /)) date = today;
+  else if ((m = cut(new RegExp(` (?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MN}(?: 20\\d\\d)? `)))) date = mk(+m[1], MON3.indexOf(m[2]) + 1);
+  else if ((m = cut(new RegExp(` (?:on )?${MN} (?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: 20\\d\\d)? `)))) date = mk(+m[2], MON3.indexOf(m[1]) + 1);
+  else if ((m = cut(/ (?:on )?(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})? /))) date = mk(+m[1], +m[2]);
+  else if ((m = cut(/ (?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th) /))) { date = today.slice(0, 8) + m[1].padStart(2, '0'); if (date < today) { const d = new Date(today.slice(0, 7) + '-15T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); date = d.toISOString().slice(0, 8) + m[1].padStart(2, '0'); } }
+  // "next Monday" is read as the coming Monday; the day is shown on the card to confirm.
+  const wd = cut(new RegExp(` (?:on )?(?:this |next |coming )?(${DAYS.join('|')}) `));
+  if (wd && !date) { const now = new Date(today + 'T00:00:00Z').getUTCDay(); date = add(today, (DAYS.indexOf(wd[1]) - now + 7) % 7 || 7); }
+  let time = '';
+  const tm = (h, mi, ap) => { h = +h || NUMW[h] || 0; if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; if (!ap && h >= 1 && h <= 7) h += 12; return h > 23 ? '' : String(h).padStart(2, '0') + ':' + String(mi || 0).padStart(2, '0'); };
+  const H = '(\\d{1,2}|' + Object.keys(NUMW).join('|') + ')', part = / in the (morning|afternoon|evening) | (morning|afternoon|evening) /;
+  const pd = cut(part), ap0 = pd ? ((pd[1] || pd[2]) === 'morning' ? 'am' : 'pm') : '';
+  if ((m = cut(new RegExp(` (?:at |by |from )?half past ${H} ?(am|pm)? `)))) time = tm(m[1], 30, m[2] || ap0);
+  else if ((m = cut(new RegExp(` (?:at |by |from )?${H}[:.](\\d{2}) ?(am|pm)? `)))) time = tm(m[1], m[2], m[3] || ap0);
+  else if ((m = cut(new RegExp(` (?:at |by |from )?${H} (\\d{2}) ?(am|pm) `)))) time = tm(m[1], m[2], m[3]);
+  else if ((m = cut(new RegExp(` (?:at |by |from )?${H} ?(am|pm) `)))) time = tm(m[1], 0, m[2]);
+  else if ((m = cut(new RegExp(` (?:at|by|from) ${H} `)))) time = tm(m[1], 0, ap0);
+  let topic = '';
+  if ((m = cut(/ (?:about|regarding|on the topic of|to discuss|topic is|for|on) ([^|]+)/))) topic = m[1];
+  let names = [];
+  if ((m = q.match(/ (?:with|of|for|is|check|between) ([^|]+)/))) names = m[1].split(/ and | with | \| |&|\+/);
+  else if ((m = q.match(/ ([^|]+?)(?:'s|s'|’s)? calendar /))) names = m[1].split(/ and /);
+  if (!book && topic && !names.some((n) => n.trim())) { names = topic.split(/ and /); topic = ''; }
+  const junk = /\b(check|show|see|tell|me|my|a|an|the|please|can|you|could|is|are|was|calendars?|calendar's|meeting|free|busy|available|availability|slots?|time|when|what|whether|if|and|on|at|hey|ask|kala|scala|somebody|for|of|to|open|look|into|up|people|s)\b/g;
+  names = names.map((n) => n.replace(/['’]s\b/g, ' ').replace(junk, ' ').replace(/[^a-z@._ -]/g, ' ').replace(/\s+/g, ' ').trim()).filter((n) => n.length > 2);
+  const mine = /\bmy (calendar|diary)\b|\bam i (free|busy)\b|\bi am free\b/.test(text.toLowerCase());
+  return { book, date, time, dur, topic: topic.replace(/^(a|the) /, '').trim(), names, mine };
+}
+const KCAL = { text: '', st: null };
+const hm12 = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h % 24 < 12 ? 'am' : 'pm'}`; };
+const EXEC_CAL = { name: 'MSR Execution', email: 'msr.execution@sadhguru.org' }, MEYYU_CAL = { name: 'Meyyammai Ganesh', email: 'meyyammai.ganesh@sadhguru.org' };
+async function kpost(path, body) {
+  const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Could not reach Kala. Please try again.');
+  return j;
+}
+async function kcalStart(text) {
+  const p = readMeeting(text), st = { ...p, date: p.date || (p.book ? '' : today), people: [], ask: [], cal: null, err: '', done: '' };
+  KCAL.text = text; KCAL.st = st;
+  try {
+    if (p.names.length) {
+      const j = await kpost('who', { names: p.names });
+      for (const f of j.found) f.people.length === 1 ? st.people.push(f.people[0]) : st.ask.push(f);
+    }
+    const who = await fetch('/api/status', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    if (p.mine && who.email) st.people.push({ name: 'You', email: who.email });
+    if (!p.book && !st.people.length && !st.ask.length) st.people.push(MEYYU_CAL, EXEC_CAL);
+    if (p.book) for (const c of [MEYYU_CAL, EXEC_CAL]) if (!st.people.some((x) => x.email === c.email)) st.people.push(c);
+    st.people = st.people.filter((x, i, l) => l.findIndex((y) => y.email === x.email) === i);
+  } catch (e) { st.err = e.message; }
+  await kcalCheck();
+}
+async function kcalCheck() {
+  const st = KCAL.st; st.cal = null; st.err = ''; kcalDraw();
+  if (!st.date || !st.people.length) return;
+  const sig = (st.sig = Math.random());
+  try { const j = await kpost('calendar', { who: st.people.map((x) => x.email), date: st.date, duration: st.dur }); if (st.sig === sig) st.cal = j; } catch (e) { if (st.sig === sig) st.err = e.message; }
+  if (st.sig === sig) kcalDraw();
+}
+const clash = (st) => { if (!st.cal || !st.time) return []; const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5), a = min(st.time), z = a + st.dur; return st.cal.people.filter((p) => p.busy.some(([x, y]) => a < min(y) && z > min(x))).map((p) => st.people.find((q) => q.email === p.email)?.name || p.email); };
+const gcalInvite = (st) => { const e = encodeURIComponent, a = st.date.replace(/-/g, '') + 'T' + st.time.replace(':', '') + '00', t = new Date(Date.parse(st.date + 'T' + st.time + ':00Z') + st.dur * 6e4).toISOString().slice(0, 19).replace(/[-:]/g, ''); return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${e('[MSR] ' + (st.topic || 'Meeting'))}&dates=${a}/${t}&ctz=Asia/Kolkata&add=${e(st.people.map((x) => x.email).join(','))}`; };
+function kcalDraw() {
+  const box = $('kcal'), st = KCAL.st;
+  if (!box || !st) return;
+  const nm = (e) => st.people.find((x) => x.email === e)?.name || e, hit = clash(st), un = st.cal ? st.cal.people.filter((p) => !p.ok) : [];
+  const asks = st.ask.map((f, i) => `<p>${f.people.length ? `Which person is “${esc(f.asked)}”?` : `I could not find “${esc(f.asked)}”. Type the name or email below.`}</p><div class="row wrap">${f.people.map((x, k) => `<button type="button" class="btn small" data-kc="pick" data-i="${i}" data-k="${k}">${esc(x.name)}<small style="margin-left:6px">${esc(x.email)}</small></button>`).join('')}</div>`).join('');
+  const who = `<div class="row wrap" style="margin:8px 0">${st.people.map((x, i) => `<span class="tag purple">${esc(x.name)}${st.book && [EXEC_CAL.email, MEYYU_CAL.email].includes(x.email) ? '' : ` <button type="button" data-kc="drop" data-i="${i}" aria-label="Remove ${esc(x.name)}">×</button>`}</span>`).join('')}</div>`;
+  const busy = st.cal ? st.cal.people.map((p) => `<p><b>${esc(nm(p.email))}</b>: ${!p.ok ? 'this calendar is not shared with Kala, so I cannot see it.' : p.busy.length ? 'busy ' + p.busy.map(([a, z]) => (a === '00:00' && z === '24:00' ? 'all day' : hm12(a) + ' to ' + hm12(z))).join(', ') : 'nothing booked.'}</p>`).join('') : st.date && st.people.length && !st.err ? '<p>Checking the calendar…</p>' : '';
+  const free = st.cal && un.length < st.people.length ? (st.cal.free.length ? `<p>Free for ${un.length ? 'the calendars I can see' : 'everyone'}, 10 am to 6 pm:</p><div class="row wrap">${st.cal.free.map((t) => `<button type="button" class="btn small ${t === st.time ? 'primary' : 'soft'}" data-kc="time" data-t="${t}">${hm12(t)}</button>`).join('')}</div>` : '<p>No free time between 10 am and 6 pm that day.</p>') : '';
+  const fld = (l, x) => `<label style="display:grid;gap:3px;font-size:12px">${l}${x}</label>`;
+  const ready = st.topic && st.date && st.time && !st.ask.length && st.cal && !hit.length;
+  box.innerHTML = st.done || `<p><b>${st.book ? 'New meeting. Please check before booking.' : 'Calendar for ' + (st.date ? full(st.date) : '')}</b></p>${asks}${who}
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0">${st.book ? fld('Topic', `<input data-kf="topic" value="${esc(st.topic)}" maxlength="150" placeholder="What is it about?">`) : ''}${fld('Day', `<input type="date" data-kf="date" min="${today}" value="${esc(st.date)}">`)}${st.book ? fld('Time', `<input type="time" data-kf="time" value="${esc(st.time)}">`) : ''}${fld('Length', `<select data-kf="dur">${[15, 30, 45, 60, 90, 120].map((x) => `<option value="${x}" ${x === st.dur ? 'selected' : ''}>${x} min</option>`).join('')}</select>`)}${fld('Add a person', '<input data-kf="who" placeholder="Name or email, then Enter">')}</div>
+ ${!st.date ? '<p>Which day?</p>' : ''}${busy}${free}${hit.length ? `<p style="color:var(--red)"><b>${esc(hit.join(', '))} ${hit.length > 1 ? 'are' : 'is'} busy at ${hm12(st.time)}.</b> Please pick a free time above.</p>` : ''}${st.err ? `<p style="color:var(--red)">${esc(st.err)}</p>` : ''}
+ ${st.book ? `<div class="row wrap" style="margin-top:10px"><button type="button" class="btn primary" data-kc="book" ${ready ? '' : 'disabled'}>Book in the MSR execution calendar</button>${ready ? `<a class="btn" target="_blank" rel="noopener" href="${esc(gcalInvite(st))}">Send invites from my calendar</a>` : ''}</div>${ready ? '<small>Use one of the two. Booking here blocks the time but does not email anyone. The second opens Google Calendar with everyone added.</small>' : ''}` : ''}`;
+  if (st.book && !st.done && !st.topic && document.activeElement === document.body) box.querySelector('[data-kf=topic]')?.focus();
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-kc]'), st = KCAL.st;
+  if (!b || !st) return;
+  const k = b.dataset.kc;
+  if (k === 'pick') { const f = st.ask.splice(+b.dataset.i, 1)[0]; if (!st.people.some((x) => x.email === f.people[+b.dataset.k].email)) st.people.unshift(f.people[+b.dataset.k]); return kcalCheck(); }
+  if (k === 'drop') { st.people.splice(+b.dataset.i, 1); return kcalCheck(); }
+  if (k === 'time') { st.time = b.dataset.t; if (!st.book) { st.book = true; for (const c of [MEYYU_CAL, EXEC_CAL]) if (!st.people.some((x) => x.email === c.email)) st.people.push(c); return kcalCheck(); } return kcalDraw(); }
+  if (k === 'book') {
+    b.disabled = true; b.textContent = 'Booking…';
+    try {
+      await kpost('book', { name: db.name || 'MSR team', area: 'MSR', topic: st.topic, why: 'Asked through Ask Kala', date: st.date, time: st.time, duration: st.dur, mode: 'Either', with: st.people.map((x) => x.email), attendees: st.people.map((x) => x.name).join(', ') });
+      st.done = `<p><b>Booked: ${esc(st.topic)}</b></p><p>${full(st.date)}, ${hm12(st.time)}, ${st.dur} min. It is in the MSR execution calendar. No invites were sent.</p>`;
+    } catch (x) { st.err = x.message; }
+    kcalDraw();
+  }
+});
+document.addEventListener('change', async (e) => {
+  const k = e.target.dataset?.kf, st = KCAL.st, v = e.target.value?.trim();
+  if (!k || !st) return;
+  if (k === 'who') {
+    if (!v) return;
+    try { const j = await kpost('who', { names: [v] }), f = j.found[0]; st.ask = st.ask.filter((x) => x.people.length); f.people.length === 1 ? st.people.some((x) => x.email === f.people[0].email) || st.people.unshift(f.people[0]) : st.ask.push(f); } catch (x) { st.err = x.message; return kcalDraw(); }
+    return kcalCheck();
+  }
+  st[k] = k === 'dur' ? +v : v;
+  return k === 'date' || k === 'dur' ? kcalCheck() : kcalDraw();
+});
+// Voice: the browser turns speech into text; Kala keeps only the text.
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen() {
+  const inp = document.querySelector('#kala input[name=ask]'), b = $('kmic'), say = $('kmicSay');
+  if (rec) return rec.stop();
+  rec = new Speech();
+  rec.lang = 'en-IN'; rec.interimResults = true; rec.maxAlternatives = 1;
+  let text = '', bad = '';
+  rec.onresult = (e) => { text = [...e.results].map((r) => r[0].transcript).join(' '); inp.value = text.slice(0, 200); };
+  rec.onerror = (e) => { bad = { 'not-allowed': 'Please allow the microphone for Kala in your browser, then tap the mic again.', 'service-not-allowed': 'Voice is not allowed in this browser. Please use Chrome.', 'no-speech': 'I did not hear anything. Tap the mic and speak.', network: 'Voice needs the internet. Please try again.' }[e.error] || 'Voice did not work. Please try again or type.'; };
+  rec.onend = () => { rec = null; b.classList.remove('primary'); say.textContent = bad; if (!bad && text.trim() && $('kala')) ask(text); };
+  b.classList.add('primary'); say.textContent = 'Listening… speak now. Tap the mic again to stop.';
+  try { rec.start(); } catch { rec = null; say.textContent = 'Voice did not start. Please try again.'; }
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#kmic')) listen(); });
 function ask(q) {
   if (q?.trim()) S.chat.push(q.trim().slice(0, 200));
   pop(
     'Ask Kala',
-    `<div id="chat"><div class="intro"><span class="tile purple">${ic('Sparkles', 21)}</span><div><h3>How can I help with MSR?</h3><small>Ask about deadlines, owners, areas and event progress.</small></div></div>
+    `<div id="chat"><div class="intro"><span class="tile purple">${ic('Sparkles', 21)}</span><div><h3>How can I help with MSR?</h3><small>Ask about deadlines, owners and areas, check a calendar, or fix a meeting.</small></div></div>
  ${S.chat
    .slice(-6)
-   .map((v) => `<div class="userQ">${esc(v)}</div><div class="reply">${kalaReply(v)}</div>`)
+   .map((v, i, l) => `<div class="userQ">${esc(v)}</div><div class="reply" ${calAsk(v) && i === l.length - 1 ? 'id="kcal" style="max-width:100%"' : ''}>${calAsk(v) ? (i === l.length - 1 ? '<p>One moment…</p>' : '<p>Calendar question, see the latest answer below.</p>') : kalaReply(v)}</div>`)
    .join('')}
- <div class="row wrap">${['Daily brief', 'Tasks without dates', 'What’s overdue?', 'Milestone status', 'Area workload'].map((p) => btn('ask', p, '', p, 'btn small soft')).join('')}</div></div>
- <form id="kala" class="dialogfoot"> <input name="ask" placeholder="Ask about your plan..." aria-label="Ask Kala" required maxlength="200" autofocus><button class="btn primary" aria-label="Ask">${ic('ArrowUp')}</button></form>`,
+ <div class="row wrap">${[...(server ? ['Check Meyyu Akka’s calendar tomorrow', 'Fix a meeting tomorrow'] : []), 'Daily brief', 'Tasks without dates', 'What’s overdue?', 'Milestone status', 'Area workload'].map((p) => btn('ask', p, '', p, 'btn small soft')).join('')}</div></div>
+ <small id="kmicSay" role="status" style="display:block;padding:0 20px 6px;min-height:1.4em"></small><form id="kala" class="dialogfoot">${Speech && server ? `<button type="button" id="kmic" class="btn" aria-label="Speak to Kala" title="Speak">${ic('Mic')}</button>` : ''} <input name="ask" placeholder="Ask, or say: fix a meeting on Monday at 3" aria-label="Ask Kala" required maxlength="200" autofocus><button class="btn primary" aria-label="Ask">${ic('ArrowUp')}</button></form>`,
     'kala',
-    'Local assistant · Uses the current planner data',
+    'Uses the current planner data and, for meetings, free and busy times only',
   );
   $('chat').scrollTop = $('chat').scrollHeight;
+  const end = S.chat[S.chat.length - 1];
+  if (end && calAsk(end)) (q?.trim() || KCAL.text !== end ? kcalStart(end) : Promise.resolve(kcalDraw())).then(() => { const c = $('chat'); if (c) c.scrollTop = c.scrollHeight; });
 }
+const calAsk = (v) => server && !!readMeeting(v);
 function profile() {
   form(
     'Workspace profile',

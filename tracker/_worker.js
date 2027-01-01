@@ -837,22 +837,24 @@ const calCfg = (env) => ({
 });
 const pad = (n) => String(n).padStart(2, '0');
 const istNow = () => new Date(Date.now() + 330 * 60000);
-async function busy(env, tok, date) {
+// Meyyammai's calendar is checked together with the MSR execution calendar for every booking.
+const CAL_ALSO = [['meyyammai.ganesh@sadhguru.org', 'Meyyammai Ganesh']];
+// Busy times per calendar. A calendar that is not shared with the service account comes back as null, never as "free".
+async function busyOf(env, tok, date, ids) {
   const r = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      timeMin: date + 'T00:00:00' + IST,
-      timeMax: date + 'T23:59:59' + IST,
-      timeZone: 'Asia/Kolkata',
-      items: [{ id: calId(env) }],
-    }),
+    body: JSON.stringify({ timeMin: date + 'T00:00:00' + IST, timeMax: date + 'T23:59:59' + IST, timeZone: 'Asia/Kolkata', items: ids.map((id) => ({ id })) }),
   });
   if (!r.ok) throw new Error('Calendar check failed (' + r.status + ')');
-  const j = await r.json();
-  const c = (j.calendars || {})[calId(env)] || {};
-  if (c.errors && c.errors.length) throw new Error('Calendar is not shared with the service account');
-  return (c.busy || []).map((b) => [Date.parse(b.start), Date.parse(b.end)]);
+  const j = await r.json(), low = Object.fromEntries(Object.entries(j.calendars || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  return ids.map((id) => { const c = low[id.toLowerCase()]; return !c || (c.errors && c.errors.length) ? null : (c.busy || []).map((x) => [Date.parse(x.start), Date.parse(x.end)]); });
+}
+async function busy(env, tok, date, more = []) {
+  const also = [...CAL_ALSO, ...more.map((e) => [e, e])].filter(([e], i, l) => e.toLowerCase() !== calId(env).toLowerCase() && l.findIndex((y) => y[0].toLowerCase() === e.toLowerCase()) === i);
+  const got = await busyOf(env, tok, date, [calId(env), ...also.map((x) => x[0])]);
+  if (!got[0]) throw new Error('The MSR execution calendar is not shared with Kala');
+  return { list: got.filter(Boolean).flat(), unread: also.filter((x, i) => !got[i + 1]).map((x) => x[1]) };
 }
 function freeSlots(cfg, date, dur, busyList) {
   const dow = new Date(Date.parse(date + 'T00:00:00' + IST) + 330 * 60000).getUTCDay();
@@ -885,8 +887,8 @@ async function onSlots({ request, env }) {
   if (date < today || date > new Date(Date.parse(today) + 90 * 864e5).toISOString().slice(0, 10))
     return J({ configured: true, slots: [], note: 'Choose a date in the next 90 days.' });
   try {
-    const b = await busy(env, await token(env, CALSCOPE), date);
-    return J({ configured: true, date, dur, slots: freeSlots(cfg, date, dur, b), taken: freeSlots(cfg, date, dur, []).filter((t) => !freeSlots(cfg, date, dur, b).includes(t)), hours: cfg.h0 + ':00–' + cfg.h1 + ':00 IST' });
+    const { list: b, unread } = await busy(env, await token(env, CALSCOPE), date);
+    return J({ configured: true, date, dur, unread, slots: freeSlots(cfg, date, dur, b), taken: freeSlots(cfg, date, dur, []).filter((t) => !freeSlots(cfg, date, dur, b).includes(t)), hours: cfg.h0 + ':00–' + cfg.h1 + ':00 IST' });
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
@@ -900,18 +902,21 @@ async function onBook({ request, env }) {
     why = clean(b.why, 1500),
     date = clean(b.date, 10),
     time = clean(b.time, 5),
-    dur = [15, 30, 45, 60, 90].includes(+b.duration) ? +b.duration : 30,
+    dur = [15, 30, 45, 60, 90, 120].includes(+b.duration) ? +b.duration : 30,
     mode = MODE.includes(b.mode) ? b.mode : 'Either';
   if (!inAreas(g.areas, area)) return J({ error: 'That area is not assigned to you' }, 403);
+  const guests = g.areas ? [] : (Array.isArray(b.with) ? b.with : []).map((e) => clean(e, 120).toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e)).slice(0, 8);
   if (!area || !topic || !why || !okD(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
     return J({ error: 'Area, topic, reason and a slot are needed' }, 400);
   const cfg = calCfg(env);
   try {
     const tok = await token(env, CALSCOPE);
     // re-check so two people cannot take the same slot
-    if (!freeSlots(cfg, date, dur, await busy(env, tok, date)).includes(time))
-      return J({ error: 'That slot was just taken. Please pick another.' }, 409);
-    const st = Date.parse(date + 'T' + time + ':00' + IST),
+    const st = Date.parse(date + 'T' + time + ':00' + IST), { list } = await busy(env, tok, date, guests), hr = +time.slice(0, 2);
+    // Coordinators book inside the office hours shown to them; the core team can use any time of the day.
+    if (g.areas ? !freeSlots(cfg, date, dur, list).includes(time) : st < Date.now() || hr < 6 || hr > 21 || list.some(([a, z]) => st < z && st + dur * 60000 > a))
+      return J({ error: g.areas ? 'That slot was just taken. Please pick another.' : 'Someone is already busy at that time. Please pick another.' }, 409);
+    const
       iso = (t) => new Date(t + 330 * 60000).toISOString().slice(0, 19);
     const ev = await fetch('https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(cfg.id) + '/events', {
       method: 'POST',
@@ -920,7 +925,7 @@ async function onBook({ request, env }) {
         summary: '[MSR] ' + area + ' – ' + topic,
         description:
           'Requested by: ' + (clean(b.name, 60) || '') + ' <' + email + '>\nArea: ' + area + '\nMode: ' + mode +
-          '\nAttendees: ' + clean(b.attendees, 200) + '\n\nWhy: ' + why + '\n\nBooked through Kala Bot.',
+          '\nAttendees: ' + (clean(b.attendees, 200) || guests.join(', ')) + '\n\nWhy: ' + why + '\n\nBooked through Kala Bot.',
         start: { dateTime: iso(st), timeZone: 'Asia/Kolkata' },
         end: { dateTime: iso(st + dur * 60000), timeZone: 'Asia/Kolkata' },
       }),
@@ -938,12 +943,62 @@ async function onBook({ request, env }) {
     } catch {}
     execCache = { t: 0, body: null };
     tabNames = { t: 0, list: [] };
-    return J({ saved: 1, date, time, duration: dur });
+    return J({ saved: 1, date, time, duration: dur, link: String((await ev.json().catch(() => ({}))).htmlLink || '') });
   } catch (x) {
     return J({ error: String(x.message || x) }, 502);
   }
 }
 
+
+// ---- Ask Kala: find a person by a spoken or typed name, and see when they are busy. Core team only; never returns what a meeting is about.
+const sound = (v) => String(v || '').toLowerCase().replace(/[^a-z]/g, '').replace(/ph/g, 'f').replace(/w/g, 'v').replace(/[sz]h?/g, 's').replace(/(t|d|b|g|k|c)h/g, '$1').replace(/[ck]/g, 'k').replace(/ee|y|e/g, 'i').replace(/oo|o/g, 'u').replace(/(.)\1+/g, '$1');
+function near(a, b) {
+  if (!a || !b) return 0;
+  let p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(q[j - 1] + 1, p[j] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+  return 1 - p[b.length] / Math.max(a.length, b.length);
+}
+const NICK = { meyyu: 'meyyammai ganesh', 'meyyu akka': 'meyyammai ganesh', meyyammai: 'meyyammai ganesh', 'msr execution': 'msr execution', execution: 'msr execution' };
+let dirCache = { t: 0, team: [], all: [] };
+async function people(env) {
+  if (dirCache.all.length && Date.now() - dirCache.t < 1800000) return dirCache;
+  const [K, D] = await sheetGet(env, await token(env), ["'Kala Access'!A2:B3000", "'Directory'!A2:B20000"]), uniq = new Map();
+  for (const r of K) if (/@/.test(r[0] || '') && !uniq.has(r[0].trim().toLowerCase())) uniq.set(r[0].trim().toLowerCase(), String(r[1] || '').trim() || r[0].split('@')[0].replace(/[._-]+/g, ' '));
+  const fit = (n, e) => ({ n, e, f: sound(n), w: String(n).split(/\s+/).map(sound).filter(Boolean) });
+  const team = [...uniq].map(([e, n]) => fit(n, e));
+  dirCache = { t: Date.now(), team, all: D.filter((r) => /@/.test(r[1] || '') && !uniq.has(r[1].trim().toLowerCase())).map((r) => fit(String(r[0] || '').trim(), r[1].trim().toLowerCase())) };
+  return dirCache;
+}
+function matchPeople(P, text) {
+  let q = norm(text).replace(/\b(akka|anna|ji|calendar|diary|schedule)\b|['’]s\b/g, ' ').replace(/\s+/g, ' ').trim();
+  q = NICK[norm(text)] || NICK[q] || q;
+  const mail = q.match(/[^\s@]+@[^\s@]+/);
+  const f = sound(q), w = q.split(' ').map(sound).filter(Boolean);
+  if (!f) return [];
+  const score = (x) => mail ? (x.e === mail[0] ? 1 : 0) : Math.max(near(f, x.f), w.reduce((n, a) => n + Math.max(...x.w.map((b) => near(a, b)), 0), 0) / w.length * (w.length > 1 ? 1 : 0.97));
+  const pick = (L, min, plus) => L.map((x) => ({ name: x.n, email: x.e, s: score(x) + plus })).filter((x) => x.s >= min + plus);
+  const all = [...pick(P.team, 0.62, 0.12), ...pick(P.all, 0.84, 0)].sort((a, b) => b.s - a.s);
+  const top = all.length ? all[0].s : 0;
+  return all.filter((x) => x.s > top - 0.1).slice(0, 6).map(({ name, email }) => ({ name, email }));
+}
+async function onWho({ request, env }) {
+  const g = await guard(request, env);
+  if (g.err) return g.err;
+  if (g.areas) return g.J({ error: 'Not available for this sign-in' }, 403);
+  try { const P = await people(env); return g.J({ found: (Array.isArray(g.b.names) ? g.b.names : []).slice(0, 6).map((n) => ({ asked: clean(n, 80), people: matchPeople(P, clean(n, 80)) })) }); } catch (x) { return g.J({ error: String(x.message || x) }, 502); }
+}
+async function onCalendar({ request, env }) {
+  const g = await guard(request, env);
+  if (g.err) return g.err;
+  const { J, b } = g;
+  if (g.areas) return J({ error: 'Not available for this sign-in' }, 403);
+  const date = clean(b.date, 10), ids = (Array.isArray(b.who) ? b.who : []).map((e) => clean(e, 120).toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e)).slice(0, 10), dur = [15, 30, 45, 60, 90, 120].includes(+b.duration) ? +b.duration : 30;
+  if (!okD(date) || !ids.length) return J({ error: 'A person and a day are needed' }, 400);
+  try {
+    const got = await busyOf(env, await token(env, CALSCOPE), date, ids), hm = (t) => new Date(t + 330 * 60000).toISOString().slice(11, 16), d0 = Date.parse(date + 'T00:00:00' + IST);
+    return J({ date, people: ids.map((id, i) => ({ email: id, ok: !!got[i], busy: (got[i] || []).map(([a, z]) => [a <= d0 ? '00:00' : hm(a), z >= d0 + 864e5 ? '24:00' : hm(z)]) })), free: freeSlots({ ...calCfg(env), days: [0, 1, 2, 3, 4, 5, 6] }, date, dur, got.filter(Boolean).flat()) });
+  } catch (x) { return J({ error: String(x.message || x) }, 502); }
+}
 
 // ---- Live registrations: GET /api/live (read-only, from the GOY_MSR analysis sheet; no names or contact details) ----
 const NUM = (v) => { v = String(v ?? '').trim().replace(/,/g, '').replace(/\+/g, '').replace(/%/g, ''); if (v === '') return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
@@ -1263,6 +1318,10 @@ export default {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
       return onSlots({ request, env });
     }
+    if (u.pathname === '/api/who' || u.pathname === '/api/calendar') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return (u.pathname === '/api/who' ? onWho : onCalendar)({ request, env });
+    }
     if (u.pathname === '/api/book') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return onBook({ request, env });
@@ -1297,6 +1356,7 @@ export default {
       return Response.json(
         {
           google: AUTH.google,
+          email: who || '',
           configured: Boolean(
             env.SHEET_ID &&
             env.GOOGLE_SA_EMAIL &&
