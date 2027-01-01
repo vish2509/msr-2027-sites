@@ -705,12 +705,13 @@ function quietRender() {
   compute();
   if (!modal.open && !typing()) render();
 }
-let execSeen = '';
+let execSeen = '', viaGoogle = false;
 async function loadExec(fresh, before) {
   if (!server) return false;
   let ex;
   try {
     const r = await fetch('/api/execution' + (fresh ? '?fresh=1' : ''), { cache: 'no-store' });
+    if (r.status === 401 && viaGoogle) return location.assign('/login?to=' + encodeURIComponent(location.pathname)), false;
     ex = r.ok ? await r.json() : null;
   } catch {
     ex = null;
@@ -1703,7 +1704,7 @@ function settings() {
     `<div class="grid2"><div class="column">
  <section class="panel pad"><h2>Planner data</h2><p class="help">Source snapshot from ${full(D.asof)}. ${server ? 'Task and milestone changes are saved in the Execution Sheet. Sent marks and your profile stay in this browser.' : 'Task edits, milestones, requests and sent marks are saved in this browser.'} Back up your changes before switching devices or clearing storage. Phone numbers stay out of backups.</p>
  <div class="row wrap">${btn('backup', 'Back up planner', 'Download', '', 'btn primary')}${btn('restore', 'Restore backup', 'Upload')}</div></section>
- <section class="panel pad"><h2>Coordinator profile</h2><p class="help">${esc(db.name || 'MSR Team')} · ${esc(db.area || 'All areas')}</p>${btn('profile', 'Edit profile', 'Pencil')}</section>
+ <section class="panel pad"><h2>Coordinator profile</h2><p class="help">${esc(db.name || 'MSR Team')} · ${esc(db.area || 'All areas')}</p>${btn('profile', 'Edit profile', 'Pencil')}${viaGoogle ? ' <a class="btn" href="/logout">Sign out</a>' : ''}</section>
  <section class="panel pad"><h2>${server ? 'Not saved yet' : 'Coordinator submissions'}</h2>${notice()}${btn('queue', (server ? 'Not saved (' : 'Review updates (') + Object.keys(db.queue).length + ')', 'Inbox')}</section>
  </div><div class="column">
  ${
@@ -2228,6 +2229,7 @@ async function start() {
     server = status?.configured === true;
     if (server) loadPerms();
     if (server) {
+      viaGoogle = status?.google === true;
       if (!(await loadExec(false)) && !D.execLive) toast('The Execution Sheet could not be read. Showing an older copy.');
       let execAt = Date.now(), execBusy = false;
       const poll = async (gap) => {

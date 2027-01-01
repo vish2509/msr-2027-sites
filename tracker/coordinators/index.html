@@ -51,14 +51,15 @@ const $=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=
 const LD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),TD=LD(new Date());
 const fmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'No date';
 const STAT=['Not started','Pending','In progress','Blocked','Done'];
-let cal=null,slots=null,pick='',bdate='',bdur=30,M=null,tab='tasks',area='',chg={},show='open',name='';
+let cal=null,slots=null,pick='',bdate='',bdur=30,M=null,tab='tasks',area='',chg={},show='open',name='',google=false;
 try{name=localStorage.getItem('kala_coord_name')||''}catch{}
 const note=(h,c)=>`<div class="msg ${c}" role="status">${h}</div>`;
 async function load(fresh){
   try{
     const r=await fetch('/api/me'+(fresh?'?fresh=1':''),{cache:'no-store'});const j=await r.json();
+    if(r.status===401&&google){location.assign('/login?to=/coordinators/');return}
     if(!r.ok)throw Error(j.error||'Could not load');
-    M=j;Object.keys(RS).forEach(k=>delete RS[k]);if(!j.areas.includes(area))area=j.areas[0]||'';$('who').textContent=j.email;draw();
+    M=j;if(j.name)name=j.name;Object.keys(RS).forEach(k=>delete RS[k]);if(!j.areas.includes(area))area=j.areas[0]||'';$('who').innerHTML=E(j.name||j.email)+(google?' · <a href="/logout">Sign out</a>':'');draw();
   }catch(e){if(M)return;$('app').innerHTML=`<div class="empty"><b>${E(e.message)}</b><p>If you were expecting access, ask the MSR execution team to add your email and area.</p></div>`}
 }
 const gcal=(t,d,x)=>{const e=encodeURIComponent,n=d?new Date(Date.parse(d+'T00:00:00Z')+864e5).toISOString().slice(0,10).replace(/-/g,''):'';return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+e(t)+(d?'&dates='+d.replace(/-/g,'')+'/'+n:'')+'&details='+e(x)+'&ctz=Asia/Kolkata'};
@@ -75,7 +76,7 @@ function tasksView(){
   <div class="chips">${[['open','Open'],['late','Overdue'],['nodate','Need a date'],['all','All']].map(([k,v])=>`<button class="${show===k?'on':''}" data-show="${k}">${v}</button>`).join('')}</div>
   ${list.length?list.map(t=>{const c=cur(t),i=M.tasks.indexOf(t);const st=c.s||(STAT.includes(t.s)?t.s:'Not started');return `<div class="card task ${chg[key(t)]?'chg':''}"><div><h3>${E(t.t)}${t.due&&t.due<TD&&st!=='Done'?'<span class="tag t-red">Overdue</span>':''}${st==='Done'?'<span class="tag t-green">Done</span>':''}</h3><small>${E(t.src)} · Owner: ${E(t.o||'—')} · Due ${fmt(t.due)} · <a href="${E(tcal(t))}" target="_blank" rel="noopener">Add to Google Calendar</a></small></div>
   <div class="ctl"><label>Status<select data-i="${i}" data-f="s">${STAT.map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}</select></label><label>Start<input type="date" data-i="${i}" data-f="start" value="${E(c.start??t.start??'')}"></label><label>End<input type="date" data-i="${i}" data-f="end" value="${E(c.end??t.due)}"></label></div></div>`}).join(''):'<div class="empty">Nothing here.</div>'}
-  <div class="sticky"><span>${n?`<b>${n}</b> change${n>1?'s':''} ready`:'Change a status or date, then save'}</span><span><input id="nm" placeholder="Your name" value="${E(name)}" maxlength="60" style="margin-right:8px"><button class="btn" id="sub" ${n?'':'disabled'}>Save ${n||''} change${n===1?'':'s'}</button></span></div>`;
+  <div class="sticky"><span>${n?`<b>${n}</b> change${n>1?'s':''} ready`:'Change a status or date, then save'}</span><span><input id="nm" placeholder="Your name" value="${E(name)}" maxlength="60" style="margin-right:8px" ${M.name?'hidden':''}><button class="btn" id="sub" ${n?'':'disabled'}>Save ${n||''} change${n===1?'':'s'}</button></span></div>`;
 }
 const RS={};
 const eff=(r,k)=>RS[r.group+'~'+r.area+'|'+k]||({in:'Done',pending:'Pending'})[(r.set||{})[k==='Budget'?'bud':'req']]||(k==='Budget'?(r.bud==='Submitted'?'Done':'Pending'):(['Partial','Empty'].includes(r.sh)||['Partial','Empty'].includes(r.my)?'Pending':'Done'));
@@ -91,13 +92,14 @@ function addView(){return `<div class="card"><h2>Add a task</h2><p class="sub">I
  <label>Owner<input id="own" maxlength="120"></label><label class="full">Task<input id="ttl" maxlength="300"></label>
  <label>Status<select id="tst">${STAT.map(x=>`<option>${x}</option>`).join('')}</select></label><label>Due date<input type="date" id="tdue" max="2027-12-31"></label>
  <label class="full">Notes<textarea id="tnote" maxlength="1600"></textarea></label>
- <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="addt">Add task</button></div></div><div id="res"></div></div>`}
+ <label ${M.name?'hidden':''}>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="addt">Add task</button></div></div><div id="res"></div></div>`}
+function logView(){const l=(M.log||[]);return `<div class="card"><h2>Recent changes in your area${M.areas.length>1?'s':''}</h2>${l.length?l.map(x=>`<p style="margin:0 0 12px"><b>${E(x.task)}</b><br>${E(x.what)}<br><small>${E(x.by)} · ${E(x.at)}</small></p>`).join(''):'<div class="empty">No changes yet.</div>'}</div>`}
 function escView(){return `<div class="card"><h2>Raise an escalation</h2><p class="sub">Goes to the MSR execution leads, with your area attached.</p><div class="form">${areaSel()}
  <label>Severity<select id="sev"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select></label>
  <label>Support needed from<select id="from">${['MSR core team','Execution lead','Budget / Accounts','Dorms / Admin','Vendors / Production','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label>
  <label>Needed by<input type="date" id="by" min="${TD}"></label>
  <label class="full">Title<input id="title" maxlength="150"></label><label class="full">Details<textarea id="det" maxlength="1500"></textarea></label>
- <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="go">Send escalation</button></div></div><div id="res"></div></div>`}
+ <label ${M.name?'hidden':''}>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="go">Send escalation</button></div></div><div id="res"></div></div>`}
 function mtgView(){
   if(cal) return `<div class="card"><h2>Book a meeting with the MSR execution team</h2><p class="sub">Pick a day to see the free times in the MSR execution calendar. The slot is booked as soon as you confirm.</p><div class="form">${areaSel()}
  <label>Topic<input id="topic" maxlength="150"></label><label class="full">Why is it needed?<textarea id="why" maxlength="1500"></textarea></label>
@@ -107,7 +109,7 @@ function mtgView(){
  ${!bdate?'<small style="color:var(--muted)">Choose a date first.</small>':slots===null?'<small>Checking the calendar…</small>':slots.error?`<div class="msg err">${E(slots.error)}</div>`:slots.slots.length?`<div class="chips">${slots.slots.map(t=>`<button class="${pick===t?'on':''}" data-slot="${t}">${t}</button>`).join('')}</div>`:`<small style="color:var(--muted)">${E(slots.note||'No free times that day. Try another date.')}</small>`}</div>
  <label>Mode<select id="mode">${['Either','Online','In person'].map(x=>`<option>${x}</option>`).join('')}</select></label>
  <label>Who should attend<input id="att" maxlength="200"></label>
- <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="book" ${pick?'':'disabled'}>${pick?'Book '+E(fmt(bdate))+' at '+pick:'Pick a time'}</button></div></div><div id="res"></div></div>`;
+ <label ${M.name?'hidden':''}>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="book" ${pick?'':'disabled'}>${pick?'Book '+E(fmt(bdate))+' at '+pick:'Pick a time'}</button></div></div><div id="res"></div></div>`;
   return `<div class="card"><h2>Request a meeting with the MSR team</h2><p class="sub">Give two possible dates. The team will confirm.</p><div class="form">${areaSel()}
  <label>Topic<input id="topic" maxlength="150"></label><label class="full">Why is it needed?<textarea id="why" maxlength="1500"></textarea></label>
  <label>Preferred date<input type="date" id="d1" min="${TD}"></label><label>Alternative date<input type="date" id="d2" min="${TD}"></label>
@@ -115,7 +117,7 @@ function mtgView(){
  <label>Duration<select id="dur">${[15,30,45,60,90].map(x=>`<option ${x===30?'selected':''} value="${x}">${x} min</option>`).join('')}</select></label>
  <label>Mode<select id="mode">${['Either','Online','In person'].map(x=>`<option>${x}</option>`).join('')}</select></label>
  <label>Who should attend<input id="att" maxlength="200"></label>
- <label>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="go">Send request</button></div></div><div id="res"></div></div>`}
+ <label ${M.name?'hidden':''}>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="go">Send request</button></div></div><div id="res"></div></div>`}
 async function loadSlots(){
   if(!bdate){slots=null;draw();return}
   slots=null;pick='';draw();restore();
@@ -133,13 +135,13 @@ async function probeCal(){
 }
 function draw(){
   const chips=M.areas.length>1?`<div class="chips">${M.areas.map(a=>`<button class="${a===area?'on':''}" data-area="${E(a)}">${E(a)}</button>`).join('')}</div>`:'';
-  $('app').innerHTML=`<h1>${E(M.areas.length>1?'Your areas':area)}</h1><p class="sub">${M.live?'Live from the MSR sheet':'<b>The live sheet could not be read. This is an older copy.</b>'} · Event ${fmt(M.event)}. You only see tasks for your own area.</p>${tab==='tasks'||tab==='req'?chips:''}
-  <div class="tabs">${[['tasks','My tasks'],['add','Add a task'],['esc','Raise an escalation'],['req','Requirement & budget'],['mtg','Request a meeting']].map(([k,v])=>`<button class="${tab===k?'on':''}" data-tab="${k}">${v}</button>`).join('')}</div>
-  ${tab==='tasks'?tasksView():tab==='add'?addView():tab==='req'?reqView():tab==='esc'?escView():mtgView()}`;
+  $('app').innerHTML=`<h1>${E(M.areas.length>1?'Your areas':area)}</h1><p class="sub">${M.live?'Live from the MSR sheet':'<b>The live sheet could not be read. This is an older copy.</b>'} · Event ${fmt(M.event)}. You only see tasks for your own area.${(()=>{const p=[...new Set((M.people||[]).filter(x=>x.area===area.toLowerCase().replace(/\s+/g,' ')&&x.name).map(x=>x.name))];return p.length>1?' People on '+E(area)+': '+E(p.join(', '))+'.':''})()}</p>${tab==='tasks'||tab==='req'?chips:''}
+  <div class="tabs">${[['tasks','My tasks'],['add','Add a task'],['esc','Raise an escalation'],['req','Requirement & budget'],['mtg','Request a meeting'],['log','Recent changes']].map(([k,v])=>`<button class="${tab===k?'on':''}" data-tab="${k}">${v}</button>`).join('')}</div>
+  ${tab==='tasks'?tasksView():tab==='add'?addView():tab==='req'?reqView():tab==='esc'?escView():tab==='log'?logView():mtgView()}`;
 }
 async function post(path,body){
   const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  let j={};try{j=await r.json()}catch{}if(!r.ok||!j.saved)throw Error(j.error||'Could not save. Try again.');return j;
+  let j={};try{j=await r.json()}catch{}if(r.status===401&&google)j.error='Your sign-in has ended. Please reload the page and sign in again.';if(!r.ok||!j.saved)throw Error(j.error||'Could not save. Try again.');return j;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -189,7 +191,7 @@ document.addEventListener('change',e=>{
   if((!c.s||c.s===task.s)&&(!c.start||c.start===task.start)&&(!c.end||c.end===task.due))delete chg[k];else chg[k]=c;
   const y=scrollY;draw();scrollTo(0,y);
 });
-load();
+fetch('/api/status').then(r=>r.json()).then(j=>{google=j.google===true}).catch(()=>{}).finally(()=>load());
 setInterval(()=>{if(M&&!document.hidden&&!Object.keys(chg).length&&(tab==='tasks'||tab==='req')&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||''))load()},60000);
 </script><script>document.getElementById("th").onclick=function(){var t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;try{localStorage.setItem("kala-theme",t)}catch(e){}}</script>
 </body></html>

@@ -498,7 +498,12 @@ async function onMe({ request, env }) {
     .map((x) => ({ area: x.n, group: x.g, coordinator: x.c || '', bud: x.bud || '', sh: x.sh || '', my: x.my || '', set: updates[x.g + '~' + x.n] || {} }));
   const label = new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [String(x.a || '').trim().toLowerCase(), String(x.a || '').trim()]));
   for (const k of areas) if (!names.has(k)) names.set(k, label.get(k) || k);
-  return J({ live, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
+  const log = execLog.filter((r) => areas.includes(String(r[3] || '').trim().toLowerCase())).slice(-15).reverse().map((r) => ({
+    at: r[0], by: r[2] && r[2] !== 'MSR team' ? r[2] : String(r[1] || '').split('@')[0], task: r[4],
+    what: String(r[8]).replace(/^[^:]*:\s*/, '').replace(/remarks were:.*$/, 'notes changed').replace(/; /g, ', '),
+  }));
+  const people = accCache.map ? [...accCache.map.values()].filter((x) => !x.core).flatMap((x) => x.areas.filter((a) => areas.includes(norm(a))).map((a) => ({ area: norm(a), name: x.name }))) : [];
+  return J({ live, name: env.WHO_NAME || '', log, people, email, asof: d.asof, event: d.event, areas: [...names.values()], tasks, reqs });
 }
 async function guard(request, env) {
   const J = (o, s = 200) =>
@@ -513,6 +518,7 @@ async function guard(request, env) {
   } catch {
     return { err: J({ error: 'Bad request' }, 400) };
   }
+  if (env.WHO_NAME) b.name = env.WHO_NAME;
   return { J, email, b, areas: coordAreas(env, email), ts: new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' }) };
 }
 async function onEscalate({ request, env }) {
@@ -667,6 +673,7 @@ function parseDue(v) {
   if (!y) y = m >= 4 ? 2026 : 2027; // the event year runs April 2026 to March 2027
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
+let execLog = [];
 let execCache = { t: 0, body: null };
 let tabNames = { t: 0, list: [] };
 async function execData(env, fresh) {
@@ -681,6 +688,7 @@ async function execData(env, fresh) {
   const got = await sheetGet(env, tok, want.map((w) => `'${w[1]}'!${w[2]}`)), S = {};
   want.forEach((w, i) => (S[w[0]] = got[i]));
   const T = S.T || [], A = S.A || [], M = S.M || [];
+  execLog = (S.U || []).slice(1).filter((r) => r[4] && /^Yes/.test(r[8] || ''));
   // The sheet's status list is shorter than Kala's, so "Blocked", "In progress" (Tracker) and start dates come from the newest history line, as long as it still agrees with the sheet.
   const last = new Map();
   for (const r of (S.U || []).slice(1)) if (r[4] && !String(r[8] || '').startsWith('No')) for (const src of ['Area', 'Tracker']) { if (/^Yes, (Tracker|Area)/.test(r[8] || '') && !r[8].startsWith('Yes, ' + src)) continue; const k = src + '|' + norm(r[3]) + '|' + norm(r[4]), p = last.get(k) || {}; last.set(k, { s: r[5] || p.s || '', st: r[6] || p.st || '' }); }
@@ -1035,13 +1043,175 @@ async function onLive({ env }) {
   }
 }
 
+// ---- Sign in with Google, checked against the "Kala Access" tab of the Execution Sheet.
+// google: false keeps the Cloudflare sign-in in charge; /login then only tests Google sign-in and the access list.
+// Turn google on BEFORE removing the Cloudflare sign-in: with it off, the site trusts Cloudflare's email header.
+const AUTH = { google: false, clientId: '', owners: ['maa.sandhya@sadhguru.org'], days: 7 };
+const MAIL = 'Cf-Access-Authenticated-User-Email';
+const te = new TextEncoder();
+const b64s = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64s = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const utf = (t) => new TextDecoder().decode(unb64s(t));
+let sessKey;
+async function sessionKey(env) {
+  if (!sessKey) {
+    const d = await crypto.subtle.digest('SHA-256', te.encode('kala-session-v1|' + env.GOOGLE_SA_KEY));
+    sessKey = await crypto.subtle.importKey('raw', d, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  }
+  return sessKey;
+}
+const cookie = (request, n) => ((request.headers.get('Cookie') || '').split(/;\s*/).find((c) => c.startsWith(n + '=')) || '').slice(n.length + 1);
+async function makeSession(env, email) {
+  const body = b64s(te.encode(JSON.stringify({ e: email, x: Date.now() + AUTH.days * 864e5 })));
+  return body + '.' + b64s(await crypto.subtle.sign('HMAC', await sessionKey(env), te.encode(body)));
+}
+async function readSession(env, request) {
+  try {
+    const [body, sig] = cookie(request, '__Host-kala').split('.');
+    if (!body || !sig || !env.GOOGLE_SA_KEY) return '';
+    if (!(await crypto.subtle.verify('HMAC', await sessionKey(env), unb64s(sig), te.encode(body)))) return '';
+    const j = JSON.parse(utf(body));
+    return j.x > Date.now() ? j.e : '';
+  } catch {
+    return '';
+  }
+}
+let jwks = { t: 0, keys: [] };
+async function googleEmail(tok, nonce) {
+  const [h, b, sg] = String(tok || '').split('.');
+  if (!h || !b || !sg) throw new Error('Google did not send a sign-in');
+  const head = JSON.parse(utf(h)), c = JSON.parse(utf(b));
+  if (head.alg !== 'RS256') throw new Error('Unexpected sign-in type');
+  let k = jwks.keys.find((x) => x.kid === head.kid);
+  if (!k || Date.now() - jwks.t > 36e5) {
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+    if (!r.ok) throw new Error('Google could not be reached');
+    jwks = { t: Date.now(), keys: (await r.json()).keys || [] };
+    k = jwks.keys.find((x) => x.kid === head.kid);
+  }
+  if (!k) throw new Error('Google sign-in could not be checked');
+  const key = await crypto.subtle.importKey('jwk', { kty: k.kty, n: k.n, e: k.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  if (!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, unb64s(sg), te.encode(h + '.' + b)))) throw new Error('Google sign-in could not be checked');
+  const now = Date.now() / 1000, email = String(c.email || '').toLowerCase();
+  if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== AUTH.clientId) throw new Error('This sign-in is for another site');
+  if (!(c.exp > now - 60) || !(c.iat < now + 300)) throw new Error('The sign-in has expired');
+  if (!nonce || c.nonce !== nonce) throw new Error('The sign-in was started in another window');
+  // Google vouches for the mailbox only for its own accounts: an organisation (hd) or Gmail.
+  if (c.email_verified !== true || !email || !(c.hd || email.endsWith('@gmail.com'))) throw new Error('Please use a Google account of the organisation');
+  return email;
+}
+let accCache = { t: 0, map: null };
+async function accessList(env) {
+  if (accCache.map && Date.now() - accCache.t < 60000) return accCache.map;
+  try {
+    const [V] = await sheetGet(env, await token(env), ["'Kala Access'!A1:G3000"]);
+    const c = heads(V[0], { e: ['email'], n: ['name'], r: ['role'], a: ['area'], on: ['active'] });
+    if (c.e < 0 || c.r < 0 || c.a < 0 || c.on < 0) throw new Error('Kala Access headings changed');
+    const m = new Map();
+    for (const r of V.slice(1)) {
+      const e = cell(r, c.e).toLowerCase(), a = cell(r, c.a);
+      if (!e.includes('@') || norm(cell(r, c.on)) !== 'yes') continue;
+      const x = m.get(e) || { core: false, areas: [], name: '' };
+      if (!x.name) x.name = cell(r, c.n);
+      if (norm(cell(r, c.r)) === 'core team') x.core = true;
+      else if (a) x.areas.push(a);
+      m.set(e, x);
+    }
+    accCache = { t: Date.now(), map: m };
+  } catch (e) {
+    // A short Google outage should not lock everyone out; after 30 minutes nobody gets in on an old list.
+    if (!accCache.map || Date.now() - accCache.t > 18e5) throw e;
+  }
+  return accCache.map;
+}
+async function accessFor(env, email) {
+  if (AUTH.owners.includes(email)) {
+    const x = await accessList(env).then((m) => m.get(email)).catch(() => null);
+    return { core: true, areas: [], name: (x && x.name) || '' };
+  }
+  const x = (await accessList(env)).get(email);
+  return x && (x.core || x.areas.length) ? x : null;
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const backTo = (t) => (/^\/(?![\/\\])[\w\-./#?=&%]*$/.test(t || '') && !/^\/(login|logout|api)/.test(t) ? t : '/');
+function signPage(title, html, status = 200, extra = {}) {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · Kala</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f1e7;color:#2b241c;font:17px/1.5 system-ui,sans-serif}main{max-width:400px;margin:20px;padding:34px 28px;background:#fff;border:1px solid #e6dccb;border-radius:16px;text-align:center}h1{font:600 26px/1.25 Georgia,serif;margin:0 0 10px}p{margin:0 0 16px;color:#5d5348}a.b{display:inline-flex;gap:12px;align-items:center;padding:12px 22px;border:1px solid #747775;border-radius:999px;color:#1f1f1f;background:#fff;text-decoration:none;font-weight:600}a.b:hover{background:#f7f7f7}a.b:focus-visible{outline:3px solid #b5651d}small a{color:#8a4b12}ul{text-align:left;color:#5d5348;padding-left:20px}</style></head><body><main>${html}</main></body></html>`, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', ...extra },
+  });
+}
+const clearSess = '__Host-kala=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0';
+async function onSign(request, env, u) {
+  const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...h } });
+  const go = (to, h = {}) => new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store', ...h } });
+  if (u.pathname === '/logout') return go('/login?out=1', { 'Set-Cookie': clearSess });
+  if (!AUTH.clientId || !env.GOOGLE_SA_KEY) return signPage('Sign in', '<h1>Google sign-in is not ready yet</h1><p>Please use the usual Kala link for now.</p>', 503);
+  if (u.pathname === '/login') {
+    const to = backTo(u.searchParams.get('to'));
+    return signPage('Sign in', `<h1>Kala · MSR 2027</h1><p>${u.searchParams.has('out') ? 'You are signed out.' : 'Sign in with your sadhguru.org Google account.'}</p><p><a class="b" href="/login/go?to=${esc(encodeURIComponent(to))}">Sign in with Google</a></p>`);
+  }
+  if (u.pathname === '/login/go') {
+    const rnd = b64s(crypto.getRandomValues(new Uint8Array(24))), nonce = b64s(await crypto.subtle.digest('SHA-256', te.encode(rnd)));
+    const q = new URLSearchParams({ client_id: AUTH.clientId, redirect_uri: u.origin + '/login/done', response_type: 'id_token', scope: 'openid email', nonce, state: backTo(u.searchParams.get('to')), prompt: 'select_account' });
+    return go('https://accounts.google.com/o/oauth2/v2/auth?' + q, { 'Set-Cookie': `__Host-kalago=${rnd}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=900` });
+  }
+  if (u.pathname === '/login/done')
+    return signPage('Signing in', `<h1 id="h">Signing you in…</h1><div id="m"></div><script>
+const q=new URLSearchParams(location.hash.slice(1)),t=q.get('id_token'),to=q.get('state')||'/';history.replaceState(null,'','/login/done');
+const show=(h,p)=>{document.getElementById('h').textContent=h;const m=document.getElementById('m');m.textContent='';const e=document.createElement('p');e.textContent=p;const a=document.createElement('a');a.className='b';a.href='/login';a.textContent='Try again';m.append(e,a)};
+if(!t)show('Sign-in was not completed',q.get('error')==='access_denied'?'You closed the Google page.':'Google did not send a sign-in. Please try again.');
+else fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t,to})}).then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok)location.replace(j.to||'/');else show(j.title||'Sign-in did not work',j.error||'Please try again.')}).catch(()=>show('No connection','Please check the internet and try again.'));
+</script><noscript><p>Please turn on JavaScript.</p></noscript>`);
+  if (u.pathname === '/login/test') {
+    const email = await readSession(env, request);
+    if (!email) return go('/login?to=/');
+    const a = await accessFor(env, email).catch(() => undefined);
+    return signPage('Test', `<h1>Google sign-in works</h1><p>${esc(email)}</p>` + (a === undefined ? '<p>The Kala Access list could not be read.</p>' : !a ? '<p>This email is not on the Kala Access list, so it would see nothing.</p>' : a.core ? '<p>Core team: would see all areas.</p>' : `<p>Coordinator: would see only</p><ul>${a.areas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`) + '<p><small><a href="/logout">Sign out</a></small></p>');
+  }
+  if (u.pathname === '/api/login') {
+    if (request.method !== 'POST' || request.headers.get('Origin') !== u.origin) return J({ error: 'Not allowed' }, 405);
+    try {
+      const b = await request.json(), rnd = cookie(request, '__Host-kalago');
+      const email = await googleEmail(b.t, rnd && b64s(await crypto.subtle.digest('SHA-256', te.encode(rnd))));
+      let a;
+      try { a = await accessFor(env, email); } catch { return J({ title: 'Kala is not reachable', error: 'The access list could not be read. Please try again in a few minutes.' }, 503); }
+      if (!a && AUTH.google) return J({ title: 'No access yet', error: email + ' is not on the Kala list. Please ask the MSR team to add you.' }, 403);
+      const H = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      H.append('Set-Cookie', `__Host-kala=${await makeSession(env, email)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${AUTH.days * 86400}`);
+      H.append('Set-Cookie', '__Host-kalago=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+      return new Response(JSON.stringify({ to: AUTH.google ? (a.core ? backTo(b.to) : '/coordinators/') : '/login/test' }), { headers: H });
+    } catch (x) {
+      return J({ error: String((x && x.message) || x) }, 401);
+    }
+  }
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     const u = new URL(request.url);
+    if (/^\/(login(\/.*)?|logout|api\/login)$/.test(u.pathname)) {
+      const r = await onSign(request, env, u);
+      if (r) return r;
+    }
+    if (AUTH.google) {
+      const api = u.pathname.startsWith('/api/'), email = await readSession(env, request);
+      const J = (o, s) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+      if (!email) return api || request.method !== 'GET' ? J({ error: 'Please sign in again' }, 401) : Response.redirect(new URL('/login?to=' + encodeURIComponent(u.pathname), u), 302);
+      if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('Origin') !== u.origin) return J({ error: 'Not allowed' }, 403);
+      let a;
+      try { a = await accessFor(env, email); } catch { return api ? J({ error: 'The access list could not be read. Please try again in a few minutes.' }, 503) : signPage('Not reachable', '<h1>Kala is not reachable</h1><p>The access list could not be read. Please try again in a few minutes.</p>', 503); }
+      if (!a) return api ? J({ error: 'Your access to Kala has ended' }, 401) : signPage('No access', `<h1>No access yet</h1><p>${esc(email)} is not on the Kala list. Please ask the MSR team to add you.</p><p><a class="b" href="/logout">Use another account</a></p>`, 403);
+      const h = new Headers(request.headers);
+      h.set(MAIL, email); // never the header that came in from outside
+      request = new Request(request, { headers: h });
+      env = Object.create(env, { COORD_MAP: { value: JSON.stringify(a.core ? {} : { [email]: a.areas }) }, WHO_NAME: { value: a.name } });
+    }
     const who = request.headers.get('Cf-Access-Authenticated-User-Email');
     // Defence in depth: a coordinator email can only reach its own page, the API and shared styling.
     if (who && coordAreas(env, who) && !/^\/(coordinators(\/|$)|api\/|assets\/|style\.css$|icons\.js$)/.test(u.pathname))
       return u.pathname === '/' ? Response.redirect(new URL('/coordinators/', request.url), 302) : new Response('Not allowed', { status: 403 });
+    if (who && coordAreas(env, who) && /^\/api\/(live|check)$/.test(u.pathname)) return new Response('{"error":"Not available for this sign-in"}', { status: 403, headers: { 'Content-Type': 'application/json' } });
     if (u.pathname === '/api/live' && request.method === 'GET') return onLive({ env });
     if (u.pathname === '/api/slots') {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
@@ -1080,6 +1250,7 @@ export default {
     if (u.pathname === '/api/status')
       return Response.json(
         {
+          google: AUTH.google,
           configured: Boolean(
             env.SHEET_ID &&
             env.GOOGLE_SA_EMAIL &&
