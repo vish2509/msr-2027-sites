@@ -265,6 +265,7 @@ function readTask(src, c, r) {
     t: cell(r, c.t).replace(/\s+/g, ' '),
     o: cell(r, c.o).replace(/\s+/g, ' '),
     due: src === 'Area' ? parseDue(cell(r, c.rev)) || parseDue(cell(r, c.due)) : parseDue(cell(r, c.due)),
+    ...(src === 'Area' && parseDue(cell(r, c.rev)) && parseDue(cell(r, c.due)) && parseDue(cell(r, c.rev)) !== parseDue(cell(r, c.due)) ? { d0: parseDue(cell(r, c.due)) } : {}),
     s: FROM_SHEET[norm(st)] || (src === 'Area' ? 'Not started' : 'Pending'),
     n: hidden(note) ? '' : note,
     ...(src === 'Tracker' && (cell(r, c.md) || cell(r, c.mt)) ? { md: parseDue(cell(r, c.md)), mt: hidden(cell(r, c.mt)) ? '' : cell(r, c.mt).replace(/\s*\(Kala draft[^)]*\)/i, '').replace(/^From meeting\s*"?|"$/gi, '').slice(0, 120) } : {}),
@@ -521,7 +522,7 @@ async function onMe({ request, env }) {
       if (x.md || x.mt) Object.assign(was, { md: x.md, mt: x.mt });
       return;
     }
-    const t = { src, at: [ref], area: names.get(k), t: x.t, o: x.o || '', due: x.due || '', s: x.s || '', start: x.st || '', row: x.r || 0, ...(x.md || x.mt ? { md: x.md, mt: x.mt } : {}) };
+    const t = { src, at: [ref], area: names.get(k), t: x.t, o: x.o || '', due: x.due || '', s: x.s || '', start: x.st || '', row: x.r || 0, ...(x.d0 ? { d0: x.d0 } : {}), ...(x.md || x.mt ? { md: x.md, mt: x.mt } : {}) };
     tasks.push(t);
     if (!was) seen.set(id, t);
   };
@@ -1363,6 +1364,7 @@ export default {
         {
           google: AUTH.google,
           email: who || '',
+          v: await env.ASSETS.fetch(new Request(new URL('/version.txt', u))).then((r) => (r.ok ? r.text() : '')).then((t) => (/^\d+\s*$/.test(t) ? t.trim() : '')).catch(() => ''),
           configured: Boolean(
             env.SHEET_ID &&
             env.GOOGLE_SA_EMAIL &&
