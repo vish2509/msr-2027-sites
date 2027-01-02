@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#6035c4"><title>Kala Bot · Area coordinators</title>
 <link rel="icon" href="../assets/kala.svg">
 <script>try{var t=localStorage.getItem("kala-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}</script>
@@ -42,9 +42,34 @@ textarea{min-height:90px;resize:vertical;width:100%}
 .empty{text-align:center;color:var(--muted);padding:40px 10px}
 @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}.task{grid-template-columns:1fr}.form{grid-template-columns:1fr}}
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;margin-top:4px}.seg button{padding:7px 14px;font-size:13px;font-weight:600;background:var(--card);color:var(--muted)}.seg button+button{border-left:1px solid var(--border)}.seg button.on.Pending{background:var(--ta);color:var(--amber)}.seg button.on.Done{background:var(--tg);color:var(--green)}
+
+.kpi{text-align:left;width:100%}.kpi.on{border-color:var(--accent);background:var(--pale)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:9;width:min(560px,calc(100vw - 24px))}#toast .msg{margin:0;padding:14px 16px;font-weight:600;border:1px solid currentColor;box-shadow:0 8px 24px #0003}.tabs svg{display:none}.more{display:none}.tools{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:0 0 14px}.tools .lnk{text-decoration:underline;color:var(--dark)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.slots button{padding:9px 4px;border-radius:10px;border:1px solid var(--border);background:var(--card);font-weight:500}.slots .on{background:var(--accent);border-color:var(--accent);color:#fff}.slots button:disabled{opacity:.5;text-decoration:line-through;cursor:not-allowed}
+button,a,select,input{touch-action:manipulation}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}a{color:var(--dark)}
+@media(max-width:700px){
+ body{padding-bottom:calc(76px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+ .bar{padding:8px 14px;gap:10px;flex-wrap:nowrap}.bar>div br,.bar>div small{display:none}.bar img{width:28px;height:28px}#who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}#who a{display:inline-block;padding:13px 4px}
+ .themebtn{width:44px;height:44px;flex:none}
+ main{padding:14px 14px 24px}h1{font-size:23px;margin:2px 0}.sub{margin:0 0 12px;font-size:13px}
+ input,select,textarea{font-size:16px;min-height:46px;width:100%}label{font-size:13px}textarea{min-height:96px}
+ .btn{min-height:46px}.form .btn{width:100%}
+ .chips{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 12px;padding:0 14px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button,.chips a{flex:none;min-height:44px;padding:0 16px}
+ .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;gap:0;flex-wrap:nowrap;background:var(--card);border-top:1px solid var(--border);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+ .tabs button,.tabs button.on{flex:1;min-height:58px;padding:4px 2px;border:0;border-radius:12px;background:none;font-size:12.5px;display:grid;place-items:center;align-content:center;gap:3px;color:var(--muted)}.tabs button.on{color:var(--dark);background:var(--pale)}.tabs svg{display:block;width:22px;height:22px}
+ .kpis{grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}.kpi{padding:8px 4px;text-align:center}.kpi b{font-size:20px;line-height:1.2}.kpi span{font-size:11.5px;line-height:1.2;display:block}
+ .tools{gap:4px 14px;margin-bottom:12px}.tools .btn{flex:1 0 100%}.tools .lnk{min-height:44px;padding:0 2px}
+ .card{padding:14px}.task h3{font-size:16px;line-height:1.35}.task small{font-size:13px}
+ .task .ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px}.task .st,.task .gc{display:none}.task.open .st{display:grid}.task.open .gc{display:inline-flex;align-items:center;min-height:44px}.more{display:block;min-height:44px;text-align:left;text-decoration:underline;color:var(--dark);font-size:13.5px}.task.open .more{display:none}
+ .seg button{min-height:44px;flex:1}.seg{display:flex}
+ .sticky{position:fixed;left:0;right:0;bottom:calc(67px + env(safe-area-inset-bottom));z-index:5;padding:8px 14px}.sticky.none{display:none}.hasbar{padding-bottom:70px}
+ .slots{grid-template-columns:repeat(3,1fr)}.slots button{min-height:46px}
+}
+@media(max-width:350px){.task .ctl{grid-template-columns:1fr}}
 </style></head>
 <body>
 <header><div class="bar"><img src="../assets/kala.svg" alt=""><div><b>Kala Bot</b><br><small>Area coordinators · MSR 2027</small></div><span class="sp"></span><small id="who"></small><button class="themebtn" id="th" aria-label="Light or dark mode" title="Light / dark">◐</button></div></header>
+<div id="toast" role="status" aria-live="polite"></div>
 <main id="app"><div class="empty">Loading your area…</div></main>
 <script>
 const $=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,9 +77,11 @@ const LD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Strin
 const fmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'No date';
 const STAT=['Not started','Pending','In progress','Blocked','Done'];
 let cal=null,slots=null,pick='',bdate='',bdur=30,M=null,tab='tasks',area='',chg={},show='open',from='',name='',google=false;
+let sayT=0;const say=h=>{const t=$('toast');t.innerHTML=h;clearTimeout(sayT);sayT=setTimeout(()=>{t.innerHTML=''},/ err/.test(h)?12000:6000)};
+const more=new Set(),h12=t=>{const [h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' am':' pm')};
 const qs=new URLSearchParams(location.search),asArea=qs.get('area')||'',asWho=qs.get('as')||'';
 try{name=localStorage.getItem('kala_coord_name')||''}catch{}
-const note=(h,c)=>`<div class="msg ${c}" role="status">${h}</div>`;
+const note=(h,c)=>`<div class="msg ${c}" >${h}</div>`;
 async function load(fresh){
   try{
     const r=await fetch('/api/me?area='+encodeURIComponent(asArea)+'&as='+encodeURIComponent(asWho)+(fresh?'&fresh=1':''),{cache:'no-store'});const j=await r.json();
@@ -75,14 +102,14 @@ const inSrc=t=>!from||t.src.includes(from);
 const isDone=t=>(cur(t).s||t.s)==='Done';
 function tasksView(){
   const full=mine(),all=full.filter(inSrc),open=all.filter(t=>!isDone(t)),late=open.filter(t=>t.due&&t.due<TD),soon=open.filter(t=>t.due>=TD&&t.due<=LD(new Date(Date.now()+7*864e5))),nodate=open.filter(t=>!t.due);
-  const list=(show==='open'?open:show==='late'?late:show==='nodate'?nodate:all).slice().sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+  const list=(show==='open'?open:show==='late'?late:show==='soon'?soon:show==='nodate'?nodate:all).slice().sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
   const n=Object.keys(chg).length;
-  return `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:0 0 14px"><button class="btn" data-tab="add">+ Add a task</button><button data-tab="req" style="text-decoration:underline;color:var(--dark)">Requirement & budget</button><button data-tab="log" style="text-decoration:underline;color:var(--dark)">Recent changes</button></div><div class="kpis"><div class="kpi"><b>${open.length}</b><span>Open</span></div><div class="kpi"><b style="color:var(--red)">${late.length}</b><span>Overdue</span></div><div class="kpi"><b>${soon.length}</b><span>Due in 7 days</span></div><div class="kpi"><b>${nodate.length}</b><span>Need a date</span></div></div>
-  <div class="chips">${[['open','Open'],['late','Overdue'],['nodate','Need a date'],['all','All']].map(([k,v])=>`<button class="${show===k?'on':''}" data-show="${k}">${v}</button>`).join('')}</div>
-  <div class="chips">${[['','All sources'],['Area plan','Area plan'],['Meeting tracker','From meetings'],['Monthly milestone','Monthly milestones']].map(([k,v])=>`<button class="${from===k?'on':''}" data-from="${k}">${v} (${full.filter(t=>!isDone(t)&&(!k||t.src.includes(k))).length})</button>`).join('')}</div>
-  ${list.length?list.map(t=>{const c=cur(t),i=M.tasks.indexOf(t);const st=c.s||(STAT.includes(t.s)?t.s:'Not started');return `<div class="card task ${chg[key(t)]?'chg':''}"><div><h3>${E(t.t)}${t.due&&t.due<TD&&st!=='Done'?'<span class="tag t-red">Overdue</span>':''}${st==='Done'?'<span class="tag t-green">Done</span>':''}</h3><small>${E(t.src)}${t.mt||t.md?' ('+E([t.mt,t.md?fmt(t.md):''].filter(Boolean).join(', '))+')':''}${t.ms?'':' · Owner: '+E(t.o||'—')} · Due ${fmt(t.due)} · <a href="${E(tcal(t))}" target="_blank" rel="noopener">Add to Google Calendar</a></small></div>
-  <div class="ctl"><label>Status<select data-i="${i}" data-f="s">${(t.ms?['Pending','Done']:STAT).map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}</select></label>${t.ms?'':`<label>Start<input type="date" data-i="${i}" data-f="start" value="${E(c.start??t.start??'')}"></label><label>End<input type="date" data-i="${i}" data-f="end" value="${E(c.end??t.due)}"></label>`}</div></div>`}).join(''):'<div class="empty">Nothing here.</div>'}
-  <div class="sticky"><span>${n?`<b>${n}</b> change${n>1?'s':''} ready`:'Change a status or date, then save'}</span><span><input id="nm" placeholder="Your name" value="${E(name)}" maxlength="60" style="margin-right:8px" ${M.name?'hidden':''}><button class="btn" id="sub" ${n?'':'disabled'}>Save ${n||''} change${n===1?'':'s'}</button></span></div>`;
+  return `<div class="kpis">${[['open',open.length,'Open',''],['late',late.length,'Overdue','color:var(--red)'],['soon',soon.length,'Due in 7 days',''],['nodate',nodate.length,'Need a date','']].map(([k,v,l,c])=>`<button class="kpi ${show===k?'on':''}" data-show="${k}" aria-pressed="${show===k}"><b style="${c}">${v}</b><span>${l}</span></button>`).join('')}</div>
+  <div class="tools"><button class="btn" data-tab="add">+ Add a task</button><button class="lnk" data-tab="req">Requirement & budget</button><button class="lnk" data-tab="log">Recent changes</button></div>
+  <div class="chips">${[['','All sources'],['Area plan','Area plan'],['Meeting tracker','From meetings'],['Monthly milestone','Monthly milestones']].map(([k,v])=>`<button class="${from===k?'on':''}" data-from="${k}">${v} (${full.filter(t=>!isDone(t)&&(!k||t.src.includes(k))).length})</button>`).join('')}<button class="${show==='all'?'on':''}" data-show="${show==='all'?'open':'all'}">Show done too</button></div>
+  <div class="${n?'hasbar':''}">${list.length?list.map(t=>{const c=cur(t),i=M.tasks.indexOf(t);const st=c.s||(STAT.includes(t.s)?t.s:'Not started');return `<div class="card task ${chg[key(t)]?'chg':''} ${more.has(key(t))?'open':''}"><div><h3>${E(t.t)}${t.due&&t.due<TD&&st!=='Done'?'<span class="tag t-red">Overdue</span>':''}${st==='Done'?'<span class="tag t-green">Done</span>':''}</h3><small>${E(t.src)}${t.mt||t.md?' ('+E([t.mt,t.md?fmt(t.md):''].filter(Boolean).join(', '))+')':''}${t.ms?'':' · Owner: '+E(t.o||'—')} · Due ${fmt(t.due)} <a class="gc" href="${E(tcal(t))}" target="_blank" rel="noopener">Add to Google Calendar</a></small></div>
+  <div class="ctl"><label>Status<select data-i="${i}" data-f="s">${(t.ms?['Pending','Done']:STAT).map(s=>`<option ${s===st?'selected':''}>${s}</option>`).join('')}</select></label>${t.ms?'':`<label>Due date<input type="date" data-i="${i}" data-f="end" value="${E(c.end??t.due)}"></label><label class="st">Start date<input type="date" data-i="${i}" data-f="start" value="${E(c.start??t.start??'')}"></label>`}</div><button class="more" data-more="${i}">More${t.ms?'':' (start date, calendar)'}</button></div>`}).join(''):'<div class="empty">Nothing here.</div>'}</div>
+  <div class="sticky ${n?'':'none'}"><span>${n?`<b>${n}</b> change${n>1?'s':''} ready`:'Change a status or date, then save'}</span><span><input id="nm" placeholder="Your name" value="${E(name)}" maxlength="60" style="margin-right:8px" ${M.name?'hidden':''}><button class="btn" id="sub" ${n?'':'disabled'}>Save ${n||''} change${n===1?'':'s'}</button></span></div>`;
 }
 const RS={};
 const eff=(r,k)=>RS[r.group+'~'+r.area+'|'+k]||({in:'Done',pending:'Pending'})[(r.set||{})[k==='Budget'?'bud':'req']]||(k==='Budget'?(r.bud==='Submitted'?'Done':'Pending'):(['Partial','Empty'].includes(r.sh)||['Partial','Empty'].includes(r.my)?'Pending':'Done'));
@@ -113,10 +140,10 @@ function mtgForm(){
  <label>Date<input type="date" id="bd" min="${TD}" value="${E(bdate)}"></label>
  <label>Duration<select id="bdur">${[15,30,45,60,90].map(x=>`<option ${x===bdur?'selected':''} value="${x}">${x} min</option>`).join('')}</select></label>
  <div class="full"><div style="font-size:12px;color:var(--muted);font-weight:500;margin-bottom:6px">Available times${slots&&slots.hours?' ('+E(slots.hours)+')':''}</div>
- ${!bdate?'<small style="color:var(--muted)">Choose a date first.</small>':slots===null?'<small>Checking the calendar…</small>':slots.error?`<div class="msg err">${E(slots.error)}</div>`:slots.slots.length||(slots.taken||[]).length?`<div class="chips">${[...slots.slots.map(t=>[t,1]),...(slots.taken||[]).map(t=>[t,0])].sort().map(([t,f])=>f?`<button class="${pick===t?'on':''}" data-slot="${t}">${t}</button>`:`<button disabled title="Already booked" style="opacity:.55;text-decoration:line-through;cursor:not-allowed">${t} booked</button>`).join('')}</div>`:`<small style="color:var(--muted)">${E(slots.note||'No free times that day. Try another date.')}</small>`}${slots&&slots.unread&&slots.unread.length?`<small style="color:var(--amber)">${E(slots.unread.join(', '))}'s calendar could not be checked, so a free time may still clash with it.</small>`:''}</div>
+ ${!bdate?'<small style="color:var(--muted)">Choose a date first.</small>':slots===null?'<small>Checking the calendar…</small>':slots.error?`<div class="msg err">${E(slots.error)}</div>`:slots.slots.length||(slots.taken||[]).length?`<div class="slots">${[...slots.slots.map(t=>[t,1]),...(slots.taken||[]).map(t=>[t,0])].sort().map(([t,f])=>`<button ${f?`class="${pick===t?'on':''}" data-slot="${t}"`:'disabled aria-label="'+h12(t)+', booked"'}>${h12(t)}</button>`).join('')}</div><small style="color:var(--muted)">Crossed-out times are already booked.</small>`:`<small style="color:var(--muted)">${E(slots.note||'No free times that day. Try another date.')}</small>`}${slots&&slots.unread&&slots.unread.length?`<small style="color:var(--amber)">${E(slots.unread.join(', '))}'s calendar could not be checked, so a free time may still clash with it.</small>`:''}</div>
  <label>Mode<select id="mode">${['Either','Online','In person'].map(x=>`<option>${x}</option>`).join('')}</select></label>
  <label>Who should attend<input id="att" maxlength="200"></label>
- <label ${M.name?'hidden':''}>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="book" ${pick?'':'disabled'}>${pick?'Book '+E(fmt(bdate))+' at '+pick:'Pick a time'}</button></div></div><div id="res"></div></div>`;
+ <label ${M.name?'hidden':''}>Your name<input id="nm2" value="${E(name)}" maxlength="60"></label><div style="align-self:end"><button class="btn" id="book" ${pick?'':'disabled'}>${pick?'Book '+E(fmt(bdate))+', '+h12(pick):'Pick a time'}</button></div></div><div id="res"></div></div>`;
   return `<div class="card"><h2>Request a meeting with the MSR team</h2><p class="sub">Give two possible dates. The team will confirm.</p><div class="form">${areaSel()}
  <label>Topic<input id="topic" maxlength="150"></label><label class="full">Why is it needed?<textarea id="why" maxlength="1500"></textarea></label>
  <label>Preferred date<input type="date" id="d1" min="${TD}"></label><label>Alternative date<input type="date" id="d2" min="${TD}"></label>
@@ -140,10 +167,11 @@ async function probeCal(){
   try{const r=await fetch('/api/slots?date='+TD+'&dur=30',{cache:'no-store'});const j=await r.json();cal=!!(r.ok&&j.configured)}catch{cal=false}
   if(tab==='mtg')draw();
 }
+const ico=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`,ICO={tasks:ico('<path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11"/>'),mtg:ico('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>'),esc:ico('<path d="M12 4 2.5 20h19L12 4ZM12 10v4M12 17h.01"/>')};
 function draw(){
   const chips=M.areas.length>1?`<div class="chips">${M.areas.map(a=>`<button class="${a===area?'on':''}" data-area="${E(a)}">${E(a)}</button>`).join('')}</div>`:'';
-  $('app').innerHTML=`${M.view?`<div class="msg" style="background:var(--pale);color:var(--dark)"><b>Preview${M.person?' as '+E(M.name):''}.</b> This is exactly what ${M.person?'this person sees':'the coordinators of this area see'}. Saving is off here. <a href="./">Choose another</a> · <a href="/">Back to Kala</a></div>`:''}<h1>${E(M.areas.length>1?'Your areas':area)}</h1><p class="sub">${M.live?'Live from the MSR sheet':'<b>The live sheet could not be read. This is an older copy.</b>'} · Event ${fmt(M.event)}. You only see your own area${M.areas.length>1?'s':''}.${(()=>{const p=[...new Set((M.people||[]).filter(x=>x.area===area.toLowerCase().replace(/\s+/g,' ')&&x.name).map(x=>x.name))];return p.length>1?' People on '+E(area)+': '+E(p.join(', '))+'.':''})()}</p>${tab==='tasks'||tab==='req'?chips:''}
-  <div class="tabs">${[['tasks',M.areas.length>1?'My areas':'My area'],['mtg','Book a meeting'],['esc','Escalation'+((n=>n?` (${n})`:'')((M.esc||[]).filter(x=>!x.done).length))]].map(([k,v])=>`<button class="${(['add','req','log'].includes(tab)?'tasks':tab)===k?'on':''}" data-tab="${k}">${v}</button>`).join('')}</div>
+  $('app').innerHTML=`${M.view?`<div class="msg" style="background:var(--pale);color:var(--dark)"><b>Preview${M.person?' as '+E(M.name):''}.</b> This is exactly what ${M.person?'this person sees':'the coordinators of this area see'}. Saving is off here. <a href="./">Choose another</a> · <a href="/">Back to Kala</a></div>`:''}<h1>${E(M.areas.length>1?'Your areas':area)}</h1><p class="sub">${M.live?'Live from the MSR sheet':'<b>The live sheet could not be read. This is an older copy.</b>'}. You only see your own area${M.areas.length>1?'s':''}.${(()=>{const p=[...new Set((M.people||[]).filter(x=>x.area===area.toLowerCase().replace(/\s+/g,' ')&&x.name).map(x=>x.name))];return p.length>1?' People on '+E(area)+': '+E(p.join(', '))+'.':''})()}</p>${tab==='tasks'||tab==='req'?chips:''}
+  <div class="tabs">${[['tasks',M.areas.length>1?'My areas':'My area'],['mtg','Book a meeting'],['esc','Escalation'+((n=>n?` (${n})`:'')((M.esc||[]).filter(x=>!x.done).length))]].map(([k,v])=>`<button class="${(['add','req','log'].includes(tab)?'tasks':tab)===k?'on':''}" data-tab="${k}">${ICO[k]}<span>${v}</span></button>`).join('')}</div>
   ${tab==='tasks'?tasksView():tab==='add'?addView():tab==='req'?reqView():tab==='esc'?escView():tab==='log'?logView():mtgView()}`;
 }
 async function post(path,body){
@@ -153,10 +181,11 @@ async function post(path,body){
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.more){more.add(key(M.tasks[+b.dataset.more]));b.closest('.task').classList.add('open');return}
   if(b.dataset.rs){const [ga,k,v]=b.dataset.rs.split('|'),[g,a]=ga.split('~');const old=RS[ga+'|'+k];RS[ga+'|'+k]=v;draw();
-    try{await post('reqstatus',{name:name||'',changes:[{area:a,group:g,kind:k,status:v}]});$('app').insertAdjacentHTML('afterbegin',note(E(a)+': '+k.toLowerCase()+' marked '+v.toLowerCase()+'. Saved.','ok'))}
-    catch(x){if(old)RS[ga+'|'+k]=old;else delete RS[ga+'|'+k];draw();$('app').insertAdjacentHTML('afterbegin',note(E(x.message),'err'))}return}
-  if(b.dataset.tab){keep();tab=b.dataset.tab;draw();if(tab==='mtg')probeCal()}
+    try{await post('reqstatus',{name:name||'',changes:[{area:a,group:g,kind:k,status:v}]});say(note(E(a)+': '+k.toLowerCase()+' marked '+v.toLowerCase()+'. Saved.','ok'))}
+    catch(x){if(old)RS[ga+'|'+k]=old;else delete RS[ga+'|'+k];draw();say(note(E(x.message),'err'))}return}
+  if(b.dataset.tab){keep();tab=b.dataset.tab;draw();scrollTo(0,0);if(tab==='mtg')probeCal()}
   else if(b.dataset.slot){keep();pick=b.dataset.slot;draw();restore()}
   else if(b.dataset.area){area=b.dataset.area;draw()}
   else if(b.dataset.from!==undefined){from=b.dataset.from;draw()}
@@ -168,20 +197,20 @@ document.addEventListener('click',async e=>{
     b.disabled=true;b.textContent='Saving…';
     try{const bad=[];for(const [k,c] of ms){try{await post('milestone',{name,t:c.task,m:c.ms.m,y:c.ms.y,done:c.s==='Done'});if(chg[k]===c)delete chg[k]}catch(x){bad.push({why:x.message})}}
       if(changes.length){const j=await post('update',{name,changes});bad.push(...(j.results||[]).filter(x=>!x.ok))}
-      Object.keys(sent).forEach(k=>{if(!sent[k].ms&&chg[k]===sent[k])delete chg[k]});const n=Object.keys(sent).length-bad.length;await load(true);draw();$('app').insertAdjacentHTML('afterbegin',note(`Saved ${Math.max(n,0)} update${n===1?'':'s'}. The whole team sees it now.`+(bad.length?` ${bad.length} not saved: ${E(bad[0].why)}.`:''),bad.length?'err':'ok'))}
-    catch(x){b.disabled=false;b.textContent='Save';$('app').insertAdjacentHTML('afterbegin',note(E(x.message),'err'))}
+      Object.keys(sent).forEach(k=>{if(!sent[k].ms&&chg[k]===sent[k])delete chg[k]});const n=Object.keys(sent).length-bad.length;await load(true);draw();say(note(`Saved ${Math.max(n,0)} update${n===1?'':'s'}. The whole team sees it now.`+(bad.length?` ${bad.length} not saved: ${E(bad[0].why)}.`:''),bad.length?'err':'ok'))}
+    catch(x){b.disabled=false;b.textContent='Save';say(note(E(x.message),'err'))}
   }else if(b.id==='addt'){
     const nm=($('nm2').value||'').trim(),a=$('ar').value,t=$('ttl').value.trim();if(!nm||!t){$('res').innerHTML=note('Please fill in the task and your name.','err');return}
     if(M.tasks.some(x=>x.area===a&&x.t.toLowerCase()===t.toLowerCase())){$('res').innerHTML=note('This task is already in the list for this area.','err');return}
     try{localStorage.setItem('kala_coord_name',nm)}catch{}name=nm;b.disabled=true;
-    try{await post('update',{name:nm,changes:[{isNew:true,area:a,task:t,status:$('tst').value,start:'',end:$('tdue').value,owner:$('own').value.trim(),notes:$('tnote').value.trim()}]});area=a;tab='tasks';show='open';await load(true);draw();$('app').insertAdjacentHTML('afterbegin',note('Task added.','ok'))}
+    try{await post('update',{name:nm,changes:[{isNew:true,area:a,task:t,status:$('tst').value,start:'',end:$('tdue').value,owner:$('own').value.trim(),notes:$('tnote').value.trim()}]});area=a;tab='tasks';show='open';await load(true);draw();scrollTo(0,0);say(note('Task added.','ok'))}
     catch(x){b.disabled=false;$('res').innerHTML=note(E(x.message),'err')}
   }else if(b.id==='book'){
     const nm=($('nm2').value||'').trim(),body={name:nm,area:$('ar').value,topic:$('topic').value.trim(),why:$('why').value.trim(),date:bdate,time:pick,duration:bdur,mode:$('mode').value,attendees:$('att').value.trim()};
     if(!nm||!body.topic||!body.why){$('res').innerHTML=note('Please fill in your name, topic and reason.','err');return}
     try{localStorage.setItem('kala_coord_name',nm)}catch{};name=nm;
     b.disabled=true;b.textContent='Booking…';
-    try{const j=await post('book',body);const when=fmt(bdate)+' at '+pick+' IST ('+bdur+' min)';pick='';slots=null;bdate='';await load(true);draw();$('app').insertAdjacentHTML('afterbegin',note('Booked: '+E(when)+'. It is now on the MSR execution calendar.','ok'))}
+    try{const j=await post('book',body);const when=fmt(bdate)+' at '+pick+' IST ('+bdur+' min)';pick='';slots=null;bdate='';await load(true);draw();say(note('Booked: '+E(when)+'. It is now on the MSR execution calendar.','ok'))}
     catch(x){b.disabled=false;b.textContent='Book';$('res').innerHTML=note(E(x.message),'err');if(/taken/.test(x.message))loadSlots()}
   }else if(b.id==='go'){
     const nm=($('nm2').value||'').trim(),a=$('ar').value;if(!nm){$('res').innerHTML=note('Please enter your name.','err');return}
@@ -189,7 +218,7 @@ document.addEventListener('click',async e=>{
     const body=tab==='esc'?{name:nm,area:a,severity:$('sev').value,from:$('from').value,needed_by:$('by').value,title:$('title').value.trim(),details:$('det').value.trim()}:{name:nm,area:a,topic:$('topic').value.trim(),why:$('why').value.trim(),date1:$('d1').value,date2:$('d2').value,tod:$('tod').value,duration:$('dur').value,mode:$('mode').value,attendees:$('att').value.trim()};
     if(tab==='esc'?!(body.title&&body.details):!(body.topic&&body.why&&body.date1&&body.date2)){$('res').innerHTML=note('Please fill in all required fields.','err');return}
     b.disabled=true;
-    try{await post(tab==='esc'?'escalate':'meeting',body);await load(true);draw();$('app').insertAdjacentHTML('afterbegin',note(tab==='esc'?'Escalation sent to the MSR execution leads.':'Meeting request sent. The team will reply with a time.','ok'))}
+    try{await post(tab==='esc'?'escalate':'meeting',body);await load(true);draw();say(note(tab==='esc'?'Escalation sent to the MSR execution leads.':'Meeting request sent. The team will reply with a time.','ok'))}
     catch(x){b.disabled=false;$('res').innerHTML=note(E(x.message),'err')}
   }
 });
