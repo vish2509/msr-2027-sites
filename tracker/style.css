@@ -2451,3 +2451,13 @@ table.cmp tr.tot td { font-weight: 700; border-bottom: 0; }
 .inl select,.inl input{font-size:12px;padding:4px 6px;max-width:150px;border-radius:8px}
 @media (max-width:700px){.taskrow{flex-wrap:wrap;height:auto}.inl{width:100%;margin-left:0}.inl select,.inl input{max-width:46vw}}
 @media (min-width:701px){.taskrow:not(#results .taskrow){flex-wrap:wrap;height:auto;padding-top:12px;padding-bottom:12px}.taskrow:not(#results .taskrow) .tasktext{flex:1 1 50%;min-width:50%}.taskrow:not(#results .taskrow) .inl{order:9;flex:1 1 100%;margin-left:0;padding-left:45px}}
+
+/* Side menu and task page, tidier */
+.navmore svg:last-child{margin-left:auto;transition:transform .15s}.navmore svg.up{transform:rotate(180deg)}
+.navsub{padding-left:10px}.navsub button{height:38px;font-size:13.5px}
+.collapsed #sidebar .navmore svg:last-child{display:none}.collapsed #sidebar .navsub{padding-left:0}
+#sec-tasks .tabs{padding-inline:var(--pad)}
+.toolbar.tidy{grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) auto}
+.morefilters{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:center}
+@media(max-width:700px){.toolbar.tidy{grid-template-columns:minmax(0,1fr) auto}.toolbar.tidy>:first-child{grid-column:1/-1}.morefilters{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.wkdet{overflow-x:auto}main{overflow-x:clip}}

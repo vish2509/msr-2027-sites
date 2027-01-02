@@ -123,6 +123,8 @@ function baseTasks(d) {
       notes: x.n || '',
       r: x.r || 0,
       d0: x.d0 || '',
+      md: x.md || '',
+      mt: x.mt || '',
     };
   });
 }
@@ -176,15 +178,20 @@ const views = {
   areas: ['Areas', 'Layers'],
   milestones: ['Milestones', 'Flag'],
   calendar: ['Calendar', 'CalendarDays'],
+  escalations: ['Escalations', 'TriangleAlert'],
+  meetings: ['Meetings', 'Video'],
   registration: ['Registrations', 'Users'],
   projections: ['Projections', 'TrendingUp'],
   requirements: ['Requirements', 'ClipboardCheck'],
   reminders: ['Daily reminders', 'MessageCircle'],
-  escalations: ['Escalations', 'TriangleAlert'],
-  meetings: ['Meetings', 'Video'],
   permissions: ['Permissions', 'Landmark'],
   settings: ['Settings', 'Settings'],
 };
+// The side menu: the pages used every day, and the rest under More.
+const MENU = { Plan: ['overview', 'tasks', 'tracker', 'areas', 'milestones', 'calendar'], Team: ['escalations', 'meetings', 'registration'] };
+const MORE = ['projections', 'requirements', 'reminders', 'permissions', 'settings'];
+const VIEWS_NAV = { ...views, tracker: ['Tracker', 'ListTodo'] };
+const onTracker = () => page === 'tasks' && S.f.source === 'Tracker';
 const blank = () => ({
   q: '',
   area: '',
@@ -311,17 +318,18 @@ function list(f = {}) {
   go('tasks');
 }
 function side() {
+  const at = onTracker() ? 'tracker' : page;
+  const views = { ...VIEWS_NAV };
   const nav = (k) =>
-    `<button ${act('go', k)} ${page === k ? 'class="active" aria-current="page"' : ''} title="${views[k][0]}">${ic(views[k][1], 19)}<span>${views[k][0]}</span>${k === 'escalations' && openRisks().length ? `<b>${openRisks().length}</b>` : ''}</button>`;
+    `<button ${act('go', k)} ${at === k ? 'class="active" aria-current="page"' : ''} title="${views[k][0]}">${ic(views[k][1], 19)}<span>${views[k][0]}</span>${k === 'escalations' && openRisks().length ? `<b>${openRisks().length}</b>` : ''}</button>`;
   $('sidebar').innerHTML =
     `<button class="logo" ${act('go', 'overview')} aria-label="Kala Bot overview"><img src="assets/kala.svg" alt=""><span>Kala Bot</span></button>
- <nav><div class="navlabel">Workspace</div>${Object.keys(views).slice(0, 8).map(nav).join('')}
- <div class="navlabel">Coordination</div>${Object.keys(views).slice(8, 12).map(nav).join('')}</nav>
+ <nav>${Object.entries(MENU).map(([g, l]) => `<div class="navlabel">${g}</div>${l.map(nav).join('')}`).join('')}
+ <button ${act('navMore')} class="navmore ${!S.navMore && MORE.includes(page) ? 'active' : ''}" aria-expanded="${!!S.navMore}" title="More pages">${ic('Ellipsis', 19)}<span>${!S.navMore && MORE.includes(page) ? views[page][0] : 'More'}</span>${ic('ChevronDown', 15, S.navMore ? 'up' : '')}</button>${S.navMore ? `<div class="navsub">${MORE.map(nav).join('')}</div>` : ''}</nav>
  <div class="sidebarFoot"><button ${act('ask')} class="ask" title="Ask Kala"><span class="shine">${ic('Sparkles', 19)}</span><span>Ask Kala</span>${ic('ArrowUpRight', 16)}</button>
- <nav>${nav('settings')}</nav>
  <button class="profile" ${act('profile')} title="Workspace profile"><div class="avatar">${esc(initials(db.name || 'MSR Team'))}</div><span><strong>${esc(db.name || 'MSR Team')}</strong><small>${esc(db.area || 'Execution team')}</small></span>${ic('ChevronDown', 16)}</button></div>`;
   $('top').innerHTML =
-    `<div class="row topTitle">${ib('menu', 'PanelLeft', 'Toggle navigation')}<span class="sep"></span><h1>${views[page][0]}</h1></div>
+    `<div class="row topTitle">${ib('menu', 'PanelLeft', 'Toggle navigation')}<span class="sep"></span><h1>${views[at][0]}</h1></div>
  <div class="row actions"><button class="searchButton" ${act('search')} aria-label="Search planner">${ic('Search', 17)}<span>Search planner...</span><kbd>${/Mac|iPhone/i.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
  <button class="themebtn" ${act('theme')} aria-label="Switch light or dark mode" title="Light / dark">${ic(document.documentElement.dataset.theme === 'dark' ? 'Sun' : 'Moon', 18)}</button>
  ${ib('ask', 'Sparkles', 'Ask Kala', '', 'mobileKala')}${ib('alerts', 'Bell', 'Notifications', '', db.read !== today && late.length + openRisks().length + dueNow.length ? 'dot' : '')}
@@ -466,7 +474,7 @@ function taskRow(t, detail = false) {
  <label>Area<select data-inl="a" data-id="${esc(t.id)}" aria-label="Area of ${esc(t.t)}">${[...new Set([t.a, ...areas])].map((x) => `<option ${x === t.a ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>`;
   return `<div class="taskrow ${openTask(t) ? '' : 'finished'}">${tick(t)}
  <button class="tasktext" ${act('edit', t.id)} title="${esc(t.t)}"><strong>${esc(t.t)}</strong>
- <small>${esc(t.area)} <i>·</i> ${esc(t.o || 'Unassigned')}${detail ? ' · ' + esc(t.source) : ''}${t.d0 && t.d0 !== t.due ? ` · <span title="Due Date (Static) in the sheet. The date shown here is the Revised Date.">First due ${full(t.d0)}, revised</span>` : ''}</small></button>
+ <small>${esc(t.area)} <i>·</i> ${esc(t.o || 'Unassigned')}${detail && t.source === 'Tracker' ? ' · ' + (t.mt || t.md ? esc([t.mt || 'Meeting', t.md ? full(t.md) : ''].filter(Boolean).join(', ')) : 'Tracker') : ''}${t.d0 && t.d0 !== t.due ? ` · <span title="Due Date (Static) in the sheet. The date shown here is the Revised Date.">First due ${full(t.d0)}, revised</span>` : ''}</small></button>
  ${ctl}
  ${calLink(taskCal(t))}
  ${ib('taskMenu', 'Ellipsis', 'More actions for ' + t.t, t.id, 'overflow')}</div>`;
@@ -543,7 +551,7 @@ function filtered(f = S.f) {
       (t) =>
         whenTest[f.when](t) &&
         (!f.area || t.area === f.area) &&
-        (!f.source || t.source === f.source) &&
+        (!f.source || (f.source === 'Area' ? t.source !== 'Tracker' : t.source === f.source)) &&
         (!f.owner || t.o === f.owner) &&
         (!f.status || f.status === t.s) &&
         matches(t, f.q),
@@ -565,33 +573,26 @@ const searchBox = (name, val, ph) =>
 const heading = (title, sub, buttons = '') =>
   `<div class="pageHead row between wrap"><div><h2>${esc(title)}</h2><small>${esc(sub)}</small></div><div class="row wrap">${buttons}</div></div>`;
 function allTasks() {
-  const f = S.f;
+  const f = S.f, tr = f.source === 'Tracker',
+    n = (src) => active.filter((t) => !src || (src === 'Area' ? t.source !== 'Tracker' : t.source === src)).length,
+    extra = [f.when !== 'open', f.status, f.owner, f.sort !== 'Priority'].filter(Boolean).length,
+    show = S.filters || extra > 0;
+  const tab = (k, label) => `<button ${act('tasktab', k)} class="${f.source === k ? 'selected' : ''}" aria-pressed="${f.source === k}">${label}<b>${n(k)}</b></button>`;
   return (
     heading(
-      'Task planner',
-      server ? 'Changes save straight to the Execution Sheet.' : 'Changes stay in this browser. Review coordinator updates before submitting.',
-      (server && !Object.keys(db.queue).length ? '' : btn('queue', (server ? 'Not saved (' : 'Updates (') + Object.keys(db.queue).length + ')', 'Inbox')) +
-        btn('csv', 'Export CSV', 'Download'),
+      tr ? 'Tracker' : 'Task planner',
+      offline ? 'Not connected to the sheet. Changes are not saved.' : !server ? 'Changes stay in this browser. Review coordinator updates before submitting.' : tr ? 'Actions from meetings. Changes save straight to the Execution Sheet.' : 'Changes save straight to the Execution Sheet.',
+      (server ? '' : btn('queue', 'Updates (' + Object.keys(db.queue).length + ')', 'Inbox')) + btn('csv', 'Export CSV', 'Download'),
     ) +
-    `<section class="panel"><div class="toolbar">
+    `<section class="panel"><div class="tabs">${tab('', 'All')}${tab('Area', 'Area plan')}${tab('Tracker', 'Tracker')}</div><div class="toolbar tidy">
  ${searchBox('tq', f.q, 'Search tasks or owners')}
  ${select('area', [['', 'All areas'], ...areas], f.area, 'Area')}
- ${select('when', Object.entries(whenNames), f.when, 'Task window')}
- ${select(
-   'source',
-   [
-     ['', 'All sources'],
-     ['Area', 'Area tasks'],
-     ['Tracker', 'Tracker actions'],
-     ['Planner', 'New tasks'],
-   ],
-   f.source,
-   'Task source',
- )}
+ ${btn('moreFilters', show ? 'Fewer filters' : 'Filters', 'SlidersHorizontal', '', 'btn')}
+ ${show ? `<div class="morefilters">${select('when', Object.entries(whenNames), f.when, 'Task window')}
  ${select('status', [['', 'All statuses'], ...statusList], f.status, 'Status')}
  ${select('owner', [['', 'All owners'], ...unique(tasks.map((t) => t.o))], f.owner, 'Owner')}
- ${select('sort', ['Priority', 'Due date', 'Area', 'Newest'], f.sort, 'Sort by')}
- ${btn('resetFilters', 'Clear filters', '', '', 'textbtn')}</div>
+ ${select('sort', [['Priority', 'Sort: priority'], ['Due date', 'Sort: due date'], ['Area', 'Sort: area'], ['Newest', 'Sort: newest']], f.sort, 'Sort by')}
+ ${btn('resetFilters', 'Clear', '', '', 'textbtn')}</div>` : ''}</div>
  <div id="results">${results()}</div></section>`
   );
 }
@@ -2040,7 +2041,7 @@ const actions = {
     const top = r.getBoundingClientRect().top;
     if (top < 90 || top > innerHeight - 120) window.scrollTo(0, top + scrollY - 90);
   },
-  resetFilters: () => list(),
+  resetFilters: () => { S.filters = false; list({ source: S.f.source }); },
   reqset: (v) => {
     const [k, kind, val] = v.split('|'),
       [g, n] = k.split('~');
@@ -2106,6 +2107,9 @@ const actions = {
   request: (id) => requestDetails(db.requests.find((e) => e.id === id)),
   escalate: (id) => requestForm('escalate', id),
   reconnect: () => location.reload(),
+  navMore: () => { S.navMore = !S.navMore; side(); },
+  tasktab: (k) => { S.f = { ...S.f, source: k, page: 0 }; render(); },
+  moreFilters: () => { S.filters = !S.filters; render(); },
   sendQueue: () => { const ids = Object.keys(db.queue); ids.forEach(pushTask); toast('Saving ' + count(ids.length, 'change') + ' to the sheet'); pushing.then(() => { const left = Object.keys(db.queue).length; toast(left ? count(left, 'change') + ' could not be saved. Open "See them" to check.' : 'All saved to the sheet'); render(); }); render(); },
   permEdit: (id) => permForm(id),
   meeting: (id) => requestForm('meeting', id),
