@@ -1,6 +1,15 @@
 {
-"checked": "31 Dec 2026",
+"checked": "2 Jan 2027",
 "daily": [
+[
+"1 Jan 2027",
+"1,773",
+"438",
+"64",
+"42",
+"9",
+"2"
+],
 [
 "31 Dec 2026",
 "1,731",
@@ -38,30 +47,30 @@
 "programs": [
 [
 "MSR seating pass",
-"1.18",
-"9.32",
+"1.20",
+"9.33",
 "9.00",
-"13.1%",
-"435",
-"24"
+"13.4%",
+"441",
+"30"
 ],
 [
 "GOY in person",
-"6.07",
-"16.70",
+"6.36",
+"16.91",
 "22.00",
-"27.6%",
+"28.9%",
 "21",
-"7"
+"9"
 ],
 [
 "GOY online",
 "0.01",
-"3.58",
+"3.56",
 "6.00",
 "0.2%",
-"337",
-"2"
+"343",
+"3"
 ]
 ],
 "annadanam": [
@@ -69,11 +78,11 @@
 "All campaigns together",
 "9,01,78,204",
 "",
-"21,00,000",
+"27,00,000",
 "30,00,00,000",
-"0.7%",
-"151",
-"Running. Raised is worked out from 0.7% of goal shown on the page",
+"0.9%",
+"164",
+"Running. Raised is worked out from 0.9% of goal shown on the page",
 "https://mahashivarathri.org/en/mahashivratri-contribution"
 ],
 [
@@ -130,21 +139,23 @@
 "Maharashtra",
 "38,05,264",
 "32,15,000",
+"80,086",
 "",
 "",
-"",
-"",
-"2027 page not read yet"
+"28",
+"Running. PCMC centre only (goal ₹3,50,000). Region page not found yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-pcmc-2027"
 ],
 [
 "Gujarat",
 "21,07,104",
 "19,31,000",
-"27,237",
-"",
-"",
-"",
-"Running"
+"31,438",
+"19,31,000",
+"1.6%",
+"18",
+"Running. Amount read from its own page",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-gujarat-2027"
 ],
 [
 "North Karnataka",
@@ -160,11 +171,12 @@
 "Madhya Pradesh",
 "11,30,980",
 "9,20,000",
-"28,630",
-"",
-"",
-"",
-"Running"
+"29,381",
+"9,20,000",
+"3.2%",
+"6",
+"Running. Amount read from its own page",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-madhya-pradesh-2027"
 ],
 [
 "East India",
@@ -222,10 +234,11 @@
 "3,31,070",
 "3,55,000",
 "0",
-"",
-"",
-"",
-"Page open, nothing raised yet"
+"3,55,000",
+"0.0%",
+"0",
+"Page open, nothing raised yet",
+"https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-goa-2027"
 ],
 [
 "Uttarakhand",
@@ -272,10 +285,10 @@
 "",
 "47,25,000",
 "1,311",
-"",
-"",
+"91,00,184",
+"0.0%",
 "24",
-"Running, 23 centres. Page showed two different goals, so left blank",
+"Running, 23 centres. Page now shows one goal, ₹91,00,184",
 "https://mahashivarathri.org/en/mahashivratri-contribution/campaigns/mahashivratri-tamil-nadu-west-2027"
 ],
 [
@@ -283,9 +296,9 @@
 "",
 "",
 "0",
-"",
-"",
-"",
+"2,75,000",
+"0.0%",
+"0",
 "Page open, nothing raised yet",
 "https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-arcot-2027"
 ],
@@ -294,9 +307,9 @@
 "",
 "",
 "0",
-"",
-"",
-"",
+"30,000",
+"0.0%",
+"0",
 "Page open, nothing raised yet",
 "https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-arni-2027"
 ],
@@ -305,9 +318,9 @@
 "",
 "",
 "0",
-"",
-"",
-"",
+"75,000",
+"0.0%",
+"0",
 "Page open, nothing raised yet",
 "https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-cheyyar-2027"
 ],
@@ -316,9 +329,9 @@
 "",
 "",
 "0",
-"",
-"",
-"",
+"75,000",
+"0.0%",
+"0",
 "Page open, nothing raised yet",
 "https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-chithoor-2027"
 ],
@@ -327,9 +340,9 @@
 "",
 "",
 "0",
-"",
-"",
-"",
+"3,00,000",
+"0.0%",
+"1",
 "Page open, nothing raised yet",
 "https://isha.sadhguru.org/en/mahashivratri-contribution/campaigns/mahashivratri-medical-team-2027"
 ],
@@ -875,7 +888,7 @@
 "views": 32347,
 "likes": 1817,
 "comments": null,
-"notes": ""
+"notes": "Exact figures from the YouTube page"
 },
 {
 "platform": "Facebook",
@@ -946,6 +959,90 @@
 "likes": null,
 "comments": null,
 "notes": "Reel views as Facebook shows them (rounded)"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, started 31 Dec (1)",
+"planned": "",
+"posted": "2026-12-31",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1732816955087539",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, running in India. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, started 31 Dec (2)",
+"planned": "",
+"posted": "2026-12-31",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1192408776989738",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, country not confirmed. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, started 31 Dec (3)",
+"planned": "",
+"posted": "2026-12-31",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=29589702594028909",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, country not confirmed. 3 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: 5-day residential program (3)",
+"planned": "",
+"posted": "2026-12-31",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=2660312551107009",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, not seen in the India list, so likely outside India"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: 5-day residential program (4)",
+"planned": "",
+"posted": "2026-12-30",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1194658373317141",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, not seen in the India list, so likely outside India. 2 ads use this creative"
+},
+{
+"platform": "Meta ads",
+"handle": "Sadhguru",
+"program": "GOY in person",
+"title": "Paid ad: Prepare your system, outside India (4)",
+"planned": "",
+"posted": "2026-12-30",
+"status": "Posted",
+"link": "https://www.facebook.com/ads/library/?id=1695730051955664",
+"views": null,
+"likes": null,
+"comments": null,
+"notes": "Paid, not seen in the India list, so likely outside India"
 }
 ],
 "live": false,
