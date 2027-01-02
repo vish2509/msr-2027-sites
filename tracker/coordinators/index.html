@@ -70,6 +70,7 @@ button,a,select,input{touch-action:manipulation}:focus-visible{outline:2px solid
 <body>
 <header><div class="bar"><img src="../assets/kala.svg" alt=""><div><b>Kala Bot</b><br><small>Area coordinators · MSR 2027</small></div><span class="sp"></span><small id="who"></small><button class="themebtn" id="th" aria-label="Light or dark mode" title="Light / dark">◐</button></div></header>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="../assets/date.js"></script>
 <main id="app"><div class="empty">Loading your area…</div></main>
 <script>
 const $=id=>document.getElementById(id),E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
