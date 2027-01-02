@@ -532,7 +532,8 @@ async function onMe({ request, env }) {
     .filter((x) => areas.includes(String(x.n || '').trim().toLowerCase()))
     .map((x) => ({ area: x.n, group: x.g, coordinator: x.c || '', bud: x.bud || '', sh: x.sh || '', my: x.my || '', set: updates[x.g + '~' + x.n] || {} }));
   const label = new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [String(x.a || '').trim().toLowerCase(), String(x.a || '').trim()]));
-  for (const k of areas) if (!names.has(norm(k))) names.set(norm(k), label.get(k) || k);
+  const written = [...(person ? person.areas : env.WHO_AREAS || [])];
+  for (const k of areas) if (!names.has(norm(k))) names.set(norm(k), written.find((a) => norm(a) === norm(k)) || label.get(k) || k);
   for (const x of live ? d.milestones || [] : [])
     for (const k of msAreas(x.a)) if (mine.has(k)) tasks.push({ src: 'Monthly milestone', ms: { m: x.m, y: x.y }, area: names.get(k), t: x.t, o: '', due: x.due || monthEnd(x.m, x.y), s: x.done ? 'Done' : 'Pending', start: '', row: 0 });
   if (view && !want && !person) return J({ staff, pick: [...new Map([...(d.tracker || []), ...(d.area || [])].map((x) => [norm(x.a), String(x.a || '').trim()])).values()].filter(Boolean).sort() });
@@ -1313,7 +1314,7 @@ export default {
       const h = new Headers(request.headers);
       h.set(MAIL, email); // never the header that came in from outside
       request = new Request(request, { headers: h });
-      env = Object.create(env, { COORD_MAP: { value: JSON.stringify(a.core ? {} : { [email]: a.areas }) }, WHO_NAME: { value: a.name } });
+      env = Object.create(env, { COORD_MAP: { value: JSON.stringify(a.core ? {} : { [email]: a.areas }) }, WHO_NAME: { value: a.name }, WHO_AREAS: { value: a.areas } });
     }
     const who = request.headers.get('Cf-Access-Authenticated-User-Email');
     // Defence in depth: a coordinator email can only reach its own page, the API and shared styling.
