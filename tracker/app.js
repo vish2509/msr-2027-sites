@@ -122,6 +122,7 @@ function baseTasks(d) {
       start: x.st || '',
       notes: x.n || '',
       r: x.r || 0,
+      d0: x.d0 || '',
     };
   });
 }
@@ -329,6 +330,15 @@ function side() {
 function empty(title, txt = '', icon = 'Inbox') {
   return `<div class="empty">${ic(icon, 26)}<strong>${esc(title)}</strong>${txt ? `<small>${esc(txt)}</small>` : ''}</div>`;
 }
+// Says plainly when the page is not in step with the sheet.
+function linkNote() {
+  const box = (t, b) => `<div class="warning" role="alert" style="position:sticky;top:82px;z-index:4;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;font-weight:600">${t}${b}</div>`;
+  if (offline) return box('Kala is not connected to the sheet. You are seeing an older copy, and changes will not be saved.', btn('reconnect', 'Reload', 'RefreshCw', '', 'btn primary'));
+  if (newVersion) return box('A newer version of Kala is ready.', btn('reconnect', 'Reload', 'RefreshCw', '', 'btn primary'));
+  if (server && execFail > 2) return box('The sheet has not answered for a few minutes. What you see may be out of date.', btn('reconnect', 'Reload', 'RefreshCw'));
+  const n = Object.keys(db.queue).length;
+  return server && n && !pushN ? box(count(n, 'change') + ' made in this browser never reached the sheet.', `<span class="row">${btn('queue', 'See them', 'Inbox')}${btn('sendQueue', 'Save to the sheet', 'Upload', '', 'btn primary')}</span>`) : '';
+}
 function render() {
   const y = scrollY;
   side();
@@ -350,7 +360,7 @@ function render() {
   $('main').innerHTML =
     (!persistent
       ? '<p class="warning">Changes are temporary. Export a backup in Settings before leaving.</p>'
-      : '') +
+      : '') + linkNote() +
     Object.keys(views)
       .map(
         (k) =>
@@ -456,7 +466,7 @@ function taskRow(t, detail = false) {
  <label>Area<select data-inl="a" data-id="${esc(t.id)}" aria-label="Area of ${esc(t.t)}">${[...new Set([t.a, ...areas])].map((x) => `<option ${x === t.a ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label></div>`;
   return `<div class="taskrow ${openTask(t) ? '' : 'finished'}">${tick(t)}
  <button class="tasktext" ${act('edit', t.id)} title="${esc(t.t)}"><strong>${esc(t.t)}</strong>
- <small>${esc(t.area)} <i>·</i> ${esc(t.o || 'Unassigned')}${detail ? ' · ' + esc(t.source) : ''}</small></button>
+ <small>${esc(t.area)} <i>·</i> ${esc(t.o || 'Unassigned')}${detail ? ' · ' + esc(t.source) : ''}${t.d0 && t.d0 !== t.due ? ` · <span title="Due Date (Static) in the sheet. The date shown here is the Revised Date.">First due ${full(t.d0)}, revised</span>` : ''}</small></button>
  ${ctl}
  ${calLink(taskCal(t))}
  ${ib('taskMenu', 'Ellipsis', 'More actions for ' + t.t, t.id, 'overflow')}</div>`;
@@ -635,6 +645,7 @@ function editor(id = '', day = '', area = '') {
 }
 // Every change is shown at once and written to the task's own row in the Execution Sheet. Anything that could not be written stays in db.queue and can be sent again.
 function change(id, values, msg, extra) {
+  if (offline) return toast('Not saved. Kala is not connected to the sheet. Please reload the page.'), render();
   const old = db.edits[id],
     q = db.queue[id],
     t = byId.get(id) || db.added.find((x) => x.id === id),
@@ -705,6 +716,7 @@ function quietRender() {
   compute();
   if (!modal.open && !typing()) render();
 }
+let offline = false, execFail = 0, newVersion = false;
 let execSeen = '', viaGoogle = false;
 async function loadExec(fresh, before) {
   if (!server) return false;
@@ -716,7 +728,8 @@ async function loadExec(fresh, before) {
   } catch {
     ex = null;
   }
-  if (!ex?.configured || !ex.tracker || !ex.milestones?.length) return false;
+  if (!ex?.configured || !ex.tracker || !ex.milestones?.length) return execFail++, false;
+  execFail = 0;
   if (before) before();
   D.tracker = ex.tracker;
   D.milestones = ex.milestones;
@@ -2050,6 +2063,7 @@ const actions = {
   mstoggle: (id) => {
     const m = ms.find((m) => m.id === id);
     const to = !m.done;
+    if (offline) return toast('Not saved. Kala is not connected to the sheet. Please reload the page.');
     db.milestones[id] = to;
     if (server) {
       save(to ? 'Milestone complete' : 'Milestone reopened', () => actions.mstoggle(id));
@@ -2091,6 +2105,8 @@ const actions = {
   risk: (id) => requestDetails(risks.find((e) => e.id === id)),
   request: (id) => requestDetails(db.requests.find((e) => e.id === id)),
   escalate: (id) => requestForm('escalate', id),
+  reconnect: () => location.reload(),
+  sendQueue: () => { const ids = Object.keys(db.queue); ids.forEach(pushTask); toast('Saving ' + count(ids.length, 'change') + ' to the sheet'); pushing.then(() => { const left = Object.keys(db.queue).length; toast(left ? count(left, 'change') + ' could not be saved. Open "See them" to check.' : 'All saved to the sheet'); render(); }); render(); },
   permEdit: (id) => permForm(id),
   meeting: (id) => requestForm('meeting', id),
   resolve: (id) => {
@@ -2354,7 +2370,25 @@ async function start() {
         return null;
       }
     };
-    const [data, status] = await Promise.all([read('data.json'), read('/api/status')]);
+    // One slow reply here used to switch the whole page to "saved in this browser only" without anyone noticing.
+    // Now it tries again, and if the sheet still cannot be reached the page says so and does not accept changes.
+    const readStatus = async () => {
+      for (let i = 0; i < 4; i++) {
+        try {
+          const r = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+          if (r.status === 404) return {};
+          if (r.status === 401) return location.assign('/login?to=' + encodeURIComponent(location.pathname)), {};
+          if (r.ok) return await r.json();
+        } catch { /* try again */ }
+        await new Promise((d) => setTimeout(d, 800 * (i + 1)));
+      }
+      return null;
+    };
+    const [data, status] = await Promise.all([read('data.json', 15000), readStatus()]);
+    if (!status) {
+      offline = true;
+      setInterval(async () => { if (!document.hidden && (await read('/api/status', 10000))?.configured) location.reload(); }, 15000);
+    }
     if (data?.area && data?.tracker && data?.milestones && data?.event) D = data;
     else toast('Data file unavailable. Showing the bundled snapshot.');
     const loadLive = async () => {
@@ -2416,6 +2450,21 @@ async function start() {
       window.addEventListener('focus', () => poll(15000));
     }
     preview = status?.preview === true;
+    // A tab left open for days must not go on running an old version of Kala: it reloads by itself when nobody is typing.
+    if (status?.v) {
+      let at = Date.now();
+      const fresh = async (gap) => {
+        if (document.hidden || Date.now() - at < gap) return;
+        at = Date.now();
+        const v = (await read('/api/status', 12000))?.v;
+        if (v && v !== status.v) newVersion = true;
+        if (newVersion && !modal.open && !typing() && !pushN) location.reload();
+        else if (newVersion) quietRender();
+      };
+      setInterval(() => fresh(240000), 60000);
+      window.addEventListener('focus', () => fresh(30000));
+      document.addEventListener('visibilitychange', () => fresh(30000));
+    }
   }
   compute();
   ready = true;
